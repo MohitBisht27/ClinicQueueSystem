@@ -33,6 +33,21 @@ const registerSchema = z.object({
     .max(100, "Name must be at most 100 characters"),
   email: emailSchema,
   password: registerPasswordSchema,
+  clinicName: z
+    .string()
+    .trim()
+    .min(1, "Clinic name is required")
+    .max(150, "Clinic name must be at most 150 characters"),
+  clinicAddress: z
+    .string()
+    .trim()
+    .min(1, "Clinic address is required")
+    .max(300, "Clinic address must be at most 300 characters"),
+  clinicPhone: z
+    .string()
+    .trim()
+    .min(5, "Clinic phone must be at least 5 characters")
+    .max(30, "Clinic phone must be at most 30 characters"),
 });
 
 const loginSchema = z.object({

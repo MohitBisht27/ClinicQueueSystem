@@ -1,6 +1,14 @@
 import app from "./app.js";
 import { pool } from "./config/db.js";
 import { env } from "./config/env.js";
+import { Router } from "express";
+import authRoutes from "./routes/auth.routes.js";
+const router = Router();
+
+//routes
+router.use("/auth", authRoutes);
+
+export default router;
 
 const server = app.listen(env.PORT, () => {
   console.log(`Clinic Queue API listening on port ${env.PORT}`);
