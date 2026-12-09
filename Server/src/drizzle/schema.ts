@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -9,6 +11,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -26,6 +29,10 @@ export const tokenStatusEnum = pgEnum("token_status", [
   "cancelled",
   "no_show",
 ]);
+export const tokenSourceEnum = pgEnum("token_source", [
+  "walk_in",
+  "appointment",
+]);
 
 export const clinics = pgTable("clinics", {
   id: serial().primaryKey(),
@@ -35,29 +42,41 @@ export const clinics = pgTable("clinics", {
   createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
 });
 
-export const users = pgTable("users", {
-  id: serial().primaryKey(),
-  clinicId: integer()
-    .notNull()
-    .references(() => clinics.id),
-  name: text().notNull(),
-  email: text().notNull().unique(),
-  passwordHash: text().notNull(),
-  role: roleEnum().notNull(),
-  createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: serial().primaryKey(),
+    clinicId: integer()
+      .notNull()
+      .references(() => clinics.id),
+    name: text().notNull(),
+    email: text().notNull(),
+    passwordHash: text().notNull(),
+    role: roleEnum().notNull(),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("users_clinic_id_idx").on(table.clinicId),
+    uniqueIndex("users_email_lower_unique").on(sql`lower(${table.email})`),
+  ],
+);
 
-export const doctors = pgTable("doctors", {
-  id: serial().primaryKey(),
-  clinicId: integer()
-    .notNull()
-    .references(() => clinics.id),
-  userId: integer()
-    .notNull()
-    .references(() => users.id),
-  name: text().notNull(),
-  specialization: text().notNull(),
-});
+export const doctors = pgTable(
+  "doctors",
+  {
+    id: serial().primaryKey(),
+    clinicId: integer()
+      .notNull()
+      .references(() => clinics.id),
+    userId: integer()
+      .notNull()
+      .unique()
+      .references(() => users.id),
+    name: text().notNull(),
+    specialization: text().notNull(),
+  },
+  (table) => [index("doctors_clinic_id_idx").on(table.clinicId)],
+);
 
 export const queues = pgTable(
   "queues",
@@ -71,12 +90,14 @@ export const queues = pgTable(
       .references(() => doctors.id),
     queueDate: date().notNull(),
     status: queueStatusEnum().notNull().default("open"),
+    lastTokenNumber: integer().notNull().default(0),
   },
   (table) => [
     unique("queues_doctor_id_queue_date_unique").on(
       table.doctorId,
       table.queueDate,
     ),
+    index("queues_clinic_id_idx").on(table.clinicId),
   ],
 );
 
@@ -92,6 +113,7 @@ export const tokens = pgTable(
     patientName: text().notNull(),
     patientPhone: text().notNull(),
     status: tokenStatusEnum().notNull().default("waiting"),
+    source: tokenSourceEnum().notNull().default("walk_in"),
     isPriority: boolean().notNull().default(false),
     notifiedAt: timestamp({ withTimezone: true }),
     calledAt: timestamp({ withTimezone: true }),
@@ -102,6 +124,10 @@ export const tokens = pgTable(
     unique("tokens_queue_id_token_number_unique").on(
       table.queueId,
       table.tokenNumber,
+    ),
+    check(
+      "tokens_token_number_positive_check",
+      sql`${table.tokenNumber} > 0`,
     ),
     index("tokens_queue_status_number_idx").on(
       table.queueId,

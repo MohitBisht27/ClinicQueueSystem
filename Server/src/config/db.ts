@@ -5,24 +5,18 @@ import * as schema from "../drizzle/schema.js";
 
 const { Pool } = pg;
 
-const dbPort = Number(process.env.DBPORT ?? 5432);
+const databaseUrl = process.env.DATABASE_URL;
 
-if (!Number.isInteger(dbPort) || dbPort < 1 || dbPort > 65535) {
-  throw new Error("DBPORT must be a valid port number");
+if (!databaseUrl) {
+  throw new Error("DATABASE_URL must be set to connect to the database");
 }
 
-const pool = new Pool({
-  user: process.env.USER,
-  host: process.env.HOST,
-  database: process.env.DATABASE,
-  password: process.env.PASSWORD,
-  port: dbPort,
-});
+const pool = new Pool({ connectionString: databaseUrl });
 
 pool.on("connect", () => {
   console.log("Connection pool established with Database");
 });
 
-const db = drizzle(pool, { schema });
+const db = drizzle(pool, { schema, casing: "snake_case" });
 
 export { db, pool };

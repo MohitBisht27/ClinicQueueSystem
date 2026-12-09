@@ -1,0 +1,26 @@
+ALTER TABLE "clinics" RENAME COLUMN "createdAt" TO "created_at";--> statement-breakpoint
+ALTER TABLE "doctors" RENAME COLUMN "clinicId" TO "clinic_id";--> statement-breakpoint
+ALTER TABLE "doctors" RENAME COLUMN "userId" TO "user_id";--> statement-breakpoint
+ALTER TABLE "queues" RENAME COLUMN "clinicId" TO "clinic_id";--> statement-breakpoint
+ALTER TABLE "queues" RENAME COLUMN "doctorId" TO "doctor_id";--> statement-breakpoint
+ALTER TABLE "queues" RENAME COLUMN "queueDate" TO "queue_date";--> statement-breakpoint
+ALTER TABLE "queues" RENAME COLUMN "lastTokenNumber" TO "last_token_number";--> statement-breakpoint
+ALTER TABLE "tokens" RENAME COLUMN "publicId" TO "public_id";--> statement-breakpoint
+ALTER TABLE "tokens" RENAME COLUMN "queueId" TO "queue_id";--> statement-breakpoint
+ALTER TABLE "tokens" RENAME COLUMN "tokenNumber" TO "token_number";--> statement-breakpoint
+ALTER TABLE "tokens" RENAME COLUMN "patientName" TO "patient_name";--> statement-breakpoint
+ALTER TABLE "tokens" RENAME COLUMN "patientPhone" TO "patient_phone";--> statement-breakpoint
+ALTER TABLE "tokens" RENAME COLUMN "isPriority" TO "is_priority";--> statement-breakpoint
+ALTER TABLE "tokens" RENAME COLUMN "notifiedAt" TO "notified_at";--> statement-breakpoint
+ALTER TABLE "tokens" RENAME COLUMN "calledAt" TO "called_at";--> statement-breakpoint
+ALTER TABLE "tokens" RENAME COLUMN "completedAt" TO "completed_at";--> statement-breakpoint
+ALTER TABLE "tokens" RENAME COLUMN "createdAt" TO "created_at";--> statement-breakpoint
+ALTER TABLE "users" RENAME COLUMN "clinicId" TO "clinic_id";--> statement-breakpoint
+ALTER TABLE "users" RENAME COLUMN "passwordHash" TO "password_hash";--> statement-breakpoint
+ALTER TABLE "users" RENAME COLUMN "createdAt" TO "created_at";--> statement-breakpoint
+ALTER TABLE "doctors" RENAME CONSTRAINT "doctors_clinicId_clinics_id_fk" TO "doctors_clinic_id_clinics_id_fk";--> statement-breakpoint
+ALTER TABLE "doctors" RENAME CONSTRAINT "doctors_userId_users_id_fk" TO "doctors_user_id_users_id_fk";--> statement-breakpoint
+ALTER TABLE "queues" RENAME CONSTRAINT "queues_clinicId_clinics_id_fk" TO "queues_clinic_id_clinics_id_fk";--> statement-breakpoint
+ALTER TABLE "queues" RENAME CONSTRAINT "queues_doctorId_doctors_id_fk" TO "queues_doctor_id_doctors_id_fk";--> statement-breakpoint
+ALTER TABLE "tokens" RENAME CONSTRAINT "tokens_queueId_queues_id_fk" TO "tokens_queue_id_queues_id_fk";--> statement-breakpoint
+ALTER TABLE "users" RENAME CONSTRAINT "users_clinicId_clinics_id_fk" TO "users_clinic_id_clinics_id_fk";
