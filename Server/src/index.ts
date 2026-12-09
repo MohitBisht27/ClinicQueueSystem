@@ -1,15 +1,9 @@
-import "dotenv/config";
 import app from "./app.js";
 import { pool } from "./config/db.js";
+import { env } from "./config/env.js";
 
-const port = Number(process.env.PORT ?? 3000);
-
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error("PORT must be a valid port number");
-}
-
-const server = app.listen(port, () => {
-  console.log(`Clinic Queue API listening on port ${port}`);
+const server = app.listen(env.PORT, () => {
+  console.log(`Clinic Queue API listening on port ${env.PORT}`);
 });
 
 let shutdownStarted = false;
