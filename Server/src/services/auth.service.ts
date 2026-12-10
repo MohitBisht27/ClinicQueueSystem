@@ -3,7 +3,9 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "../config/db.js";
 import { clinics, users } from "../drizzle/schema.js";
 import { ApiError } from "../utils/ApiError.js";
+import { isUniqueViolation } from "../utils/dbErrors.js";
 import { signToken } from "../utils/jwt.js";
+import { publicUser } from "../utils/publicUser.js";
 import type {
   LoginInput,
   RegisterInput,
@@ -11,26 +13,6 @@ import type {
 
 const SALT_ROUNDS = 12;
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", SALT_ROUNDS);
-const publicUser = (user: typeof users.$inferSelect) => ({
-  id: user.id,
-  clinicId: user.clinicId,
-  name: user.name,
-  email: user.email,
-  role: user.role,
-  createdAt: user.createdAt,
-});
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
-const isUniqueViolation = (error: unknown): boolean => {
-  if (!isRecord(error)) {
-    return false;
-  }
-
-  const cause = error.cause;
-  return error.code === "23505" || (isRecord(cause) && cause.code === "23505");
-};
 
 const registerClinicAdmin = async (input: RegisterInput) => {
   const passwordHash = await bcrypt.hash(input.password, SALT_ROUNDS);

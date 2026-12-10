@@ -6,6 +6,9 @@ import { errorMiddleware } from "./middleware/error.middleware.js";
 import { ApiError } from "./utils/ApiError.js";
 import { ApiResponse } from "./utils/ApiResponse.js";
 import router from "./routes/auth.routes.js";
+import clinicRouter from "./routes/clinic.routes.js";
+import doctorRouter from "./routes/doctor.routes.js";
+import staffRouter from "./routes/staff.routes.js";
 const app = express();
 
 app.use(helmet());
@@ -20,6 +23,9 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/api", router);
+app.use("/api", clinicRouter);
+app.use("/api", doctorRouter);
+app.use("/api", staffRouter);
 
 app.use((req, _res, next) => {
   next(new ApiError(404, `Route ${req.method} ${req.originalUrl} not found`));
