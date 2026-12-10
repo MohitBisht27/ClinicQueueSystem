@@ -82,6 +82,7 @@ export const queues = pgTable(
   "queues",
   {
     id: serial().primaryKey(),
+    publicId: uuid().notNull().defaultRandom().unique(),
     clinicId: integer()
       .notNull()
       .references(() => clinics.id),
@@ -125,10 +126,7 @@ export const tokens = pgTable(
       table.queueId,
       table.tokenNumber,
     ),
-    check(
-      "tokens_token_number_positive_check",
-      sql`${table.tokenNumber} > 0`,
-    ),
+    check("tokens_token_number_positive_check", sql`${table.tokenNumber} > 0`),
     index("tokens_queue_status_number_idx").on(
       table.queueId,
       table.status,
