@@ -3,6 +3,7 @@ import express from "express";
 import helmet from "helmet";
 import { env } from "./config/env.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
+import { apiRateLimiter } from "./middleware/rateLimit.middleware.js";
 import { ApiError } from "./utils/ApiError.js";
 import { ApiResponse } from "./utils/ApiResponse.js";
 import router from "./routes/auth.routes.js";
@@ -13,6 +14,7 @@ import queueRouter from "./routes/queue.routes.js";
 import staffRouter from "./routes/staff.routes.js";
 const app = express();
 
+app.set("trust proxy", 1);
 app.use(helmet());
 app.use(cors({ origin: env.CLIENT_URL }));
 app.use(express.json({ limit: "100kb" }));
@@ -24,6 +26,7 @@ app.get("/health", (_req, res) => {
     .json(new ApiResponse(200, { status: "ok" }, "Service is healthy"));
 });
 
+app.use("/api", apiRateLimiter);
 app.use("/api", router);
 app.use("/api", clinicRouter);
 app.use("/api", doctorRouter);
