@@ -1,20 +1,8 @@
 import { z } from "zod";
-
-const emailSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .max(254, "Email must be at most 254 characters")
-  .email("Enter a valid email address");
-
-const passwordSchema = z
-  .string()
-  .min(8, "Password must be at least 8 characters")
-  .max(72, "Password must be at most 72 characters")
-  .refine(
-    (password) => Buffer.byteLength(password, "utf8") <= 72,
-    "Password must be at most 72 bytes",
-  );
+import {
+  emailSchema,
+  strongPasswordSchema,
+} from "./common.validator.js";
 
 const staffFields = {
   name: z
@@ -23,7 +11,7 @@ const staffFields = {
     .min(1, "Name is required")
     .max(100, "Name must be at most 100 characters"),
   email: emailSchema,
-  password: passwordSchema,
+  password: strongPasswordSchema,
 };
 
 const staffSchema = z.discriminatedUnion("role", [
@@ -42,7 +30,14 @@ const staffSchema = z.discriminatedUnion("role", [
   }),
 ]);
 
+const staffIdParamsSchema = z.object({
+  id: z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .refine((value) => Number.isSafeInteger(Number(value))),
+});
+
 type StaffInput = z.infer<typeof staffSchema>;
 
-export { staffSchema };
+export { staffIdParamsSchema, staffSchema };
 export type { StaffInput };

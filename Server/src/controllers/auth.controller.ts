@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 import {
   getCurrentUser,
   login,
+  logout,
   registerClinicAdmin,
 } from "../services/auth.service.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -37,4 +38,18 @@ const meController: RequestHandler = asyncHandler(async (req, res) => {
   res.status(200).json(new ApiResponse(200, { user }, "OK"));
 });
 
-export { loginController, meController, registerClinicAdminController };
+const logoutController: RequestHandler = asyncHandler(async (req, res) => {
+  if (!req.user) {
+    throw new ApiError(401, "Authentication required");
+  }
+
+  await logout(req.user.userId);
+  res.status(200).json(new ApiResponse(200, null, "Logged out successfully"));
+});
+
+export {
+  loginController,
+  logoutController,
+  meController,
+  registerClinicAdminController,
+};

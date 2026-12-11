@@ -4,6 +4,7 @@ export type AuthUser = {
   userId: number;
   clinicId: number;
   role: (typeof roleEnum.enumValues)[number];
+  tokenVersion: number;
 };
 
 declare global {

@@ -54,6 +54,7 @@ const registerClinicAdmin = async (input: RegisterInput) => {
       userId: user.id,
       clinicId: user.clinicId,
       role: user.role,
+      tokenVersion: user.tokenVersion,
     });
 
     return { token, user: publicUser(user) };
@@ -77,7 +78,7 @@ const login = async (input: LoginInput) => {
     user?.passwordHash ?? DUMMY_HASH,
   );
 
-  if (!user || !passwordMatches) {
+  if (!user || !passwordMatches || !user.isActive) {
     throw new ApiError(401, "Invalid email or password");
   }
 
@@ -85,6 +86,7 @@ const login = async (input: LoginInput) => {
     userId: user.id,
     clinicId: user.clinicId,
     role: user.role,
+    tokenVersion: user.tokenVersion,
   });
 
   return { token, user: publicUser(user) };
@@ -97,11 +99,23 @@ const getCurrentUser = async (userId: number) => {
     .where(eq(users.id, userId))
     .limit(1);
 
-  if (!user) {
+  if (!user || !user.isActive) {
     throw new ApiError(401, "Account no longer exists");
   }
 
   return publicUser(user);
 };
 
-export { getCurrentUser, login, registerClinicAdmin };
+const logout = async (userId: number) => {
+  const [user] = await db
+    .update(users)
+    .set({ tokenVersion: sql`${users.tokenVersion} + 1` })
+    .where(eq(users.id, userId))
+    .returning({ id: users.id });
+
+  if (!user) {
+    throw new ApiError(401, "Account no longer exists");
+  }
+};
+
+export { getCurrentUser, login, logout, registerClinicAdmin };

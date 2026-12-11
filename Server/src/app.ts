@@ -8,13 +8,15 @@ import { ApiResponse } from "./utils/ApiResponse.js";
 import router from "./routes/auth.routes.js";
 import clinicRouter from "./routes/clinic.routes.js";
 import doctorRouter from "./routes/doctor.routes.js";
+import publicQueueRouter from "./routes/publicQueue.routes.js";
+import queueRouter from "./routes/queue.routes.js";
 import staffRouter from "./routes/staff.routes.js";
 const app = express();
 
 app.use(helmet());
 app.use(cors({ origin: env.CLIENT_URL }));
-app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: false, limit: "1mb" }));
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ extended: false, limit: "100kb" }));
 
 app.get("/health", (_req, res) => {
   res
@@ -26,6 +28,8 @@ app.use("/api", router);
 app.use("/api", clinicRouter);
 app.use("/api", doctorRouter);
 app.use("/api", staffRouter);
+app.use("/api/queues", queueRouter);
+app.use("/api/public", publicQueueRouter);
 
 app.use((req, _res, next) => {
   next(new ApiError(404, `Route ${req.method} ${req.originalUrl} not found`));

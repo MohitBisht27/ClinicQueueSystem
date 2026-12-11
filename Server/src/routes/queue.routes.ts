@@ -1,0 +1,97 @@
+import { Router } from "express";
+import {
+  cancelQueueTokenController,
+  callNextTokenController,
+  completeQueueTokenController,
+  createQueueController,
+  createQueueTokenController,
+  listQueuesController,
+  markQueueTokenNoShowController,
+  markQueueTokenNotifiedController,
+  skipQueueTokenController,
+  updateQueueStatusController,
+} from "../controllers/queue.controller.js";
+import { requireAuth } from "../middleware/auth.middleware.js";
+import { requireRole } from "../middleware/role.middleware.js";
+import {
+  validateBody,
+  validateParams,
+} from "../middleware/validate.middleware.js";
+import {
+  createQueueSchema,
+  createStaffTokenSchema,
+  queueIdParamsSchema,
+  queueTokenPublicIdParamsSchema,
+  updateQueueStatusSchema,
+} from "../validators/queue.validator.js";
+
+const router = Router();
+
+router.post(
+  "/",
+  requireAuth,
+  requireRole("admin", "receptionist"),
+  validateBody(createQueueSchema),
+  createQueueController,
+);
+router.get("/", requireAuth, listQueuesController);
+router.post(
+  "/:id/tokens",
+  requireAuth,
+  requireRole("admin", "receptionist"),
+  validateParams(queueIdParamsSchema),
+  validateBody(createStaffTokenSchema),
+  createQueueTokenController,
+);
+router.patch(
+  "/:id/status",
+  requireAuth,
+  requireRole("admin", "receptionist"),
+  validateParams(queueIdParamsSchema),
+  validateBody(updateQueueStatusSchema),
+  updateQueueStatusController,
+);
+router.post(
+  "/:id/next",
+  requireAuth,
+  requireRole("doctor", "receptionist"),
+  validateParams(queueIdParamsSchema),
+  callNextTokenController,
+);
+router.patch(
+  "/:id/tokens/:tokenPublicId/skip",
+  requireAuth,
+  requireRole("doctor", "receptionist"),
+  validateParams(queueTokenPublicIdParamsSchema),
+  skipQueueTokenController,
+);
+router.patch(
+  "/:id/tokens/:tokenPublicId/complete",
+  requireAuth,
+  requireRole("doctor", "receptionist"),
+  validateParams(queueTokenPublicIdParamsSchema),
+  completeQueueTokenController,
+);
+router.patch(
+  "/:id/tokens/:tokenPublicId/cancel",
+  requireAuth,
+  requireRole("doctor", "receptionist"),
+  validateParams(queueTokenPublicIdParamsSchema),
+  cancelQueueTokenController,
+);
+router.patch(
+  "/:id/tokens/:tokenPublicId/no-show",
+  requireAuth,
+  requireRole("doctor", "receptionist"),
+  validateParams(queueTokenPublicIdParamsSchema),
+  markQueueTokenNoShowController,
+);
+router.patch(
+  "/:id/tokens/:tokenPublicId/notified",
+  requireAuth,
+  requireRole("doctor", "receptionist"),
+  validateParams(queueTokenPublicIdParamsSchema),
+  markQueueTokenNotifiedController,
+);
+
+export default router;

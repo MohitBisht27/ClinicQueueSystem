@@ -8,18 +8,30 @@ const tokenPayloadSchema = z.object({
   userId: z.number().int().positive(),
   clinicId: z.number().int().positive(),
   role: z.enum(roleEnum.enumValues),
+  tokenVersion: z.number().int().nonnegative(),
 });
 
 type TokenPayload = z.infer<typeof tokenPayloadSchema>;
+const JWT_ISSUER = "clinic-queue-system";
+const JWT_AUDIENCE = "clinic-queue-system-api";
 
 const signToken = (payload: TokenPayload): string =>
-  jwt.sign(payload, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN });
+  jwt.sign(payload, env.JWT_SECRET, {
+    algorithm: "HS256",
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+    expiresIn: env.JWT_EXPIRES_IN,
+  });
 
 const verifyToken = (token: string): TokenPayload => {
   let decoded: string | jwt.JwtPayload;
 
   try {
-    decoded = jwt.verify(token, env.JWT_SECRET);
+    decoded = jwt.verify(token, env.JWT_SECRET, {
+      algorithms: ["HS256"],
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+    });
   } catch (error) {
     if (error instanceof jwt.JsonWebTokenError) {
       throw new ApiError(401, "Invalid or expired token");

@@ -19,4 +19,23 @@ const validateBody = (schema: ZodType): RequestHandler => (req, _res, next) => {
   next();
 };
 
-export { validateBody };
+const validateParams =
+  (schema: ZodType): RequestHandler =>
+  (req, _res, next) => {
+    const result = schema.safeParse(req.params);
+
+    if (!result.success) {
+      const errors = result.error.issues.map((issue) => {
+        const path = issue.path.join(".");
+        return path ? `${path}: ${issue.message}` : issue.message;
+      });
+
+      next(new ApiError(400, "Request validation failed", errors));
+      return;
+    }
+
+    Object.assign(req.params, result.data);
+    next();
+  };
+
+export { validateBody, validateParams };

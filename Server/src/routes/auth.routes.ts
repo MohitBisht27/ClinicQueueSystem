@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   loginController,
+  logoutController,
   meController,
   registerClinicAdminController,
 } from "../controllers/auth.controller.js";
@@ -17,5 +18,6 @@ router.post(
 );
 router.post("/login", validateBody(loginSchema), loginController);
 router.get("/me", requireAuth, meController);
+router.post("/logout", requireAuth, logoutController);
 
 export default router;

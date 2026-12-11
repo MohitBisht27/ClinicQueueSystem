@@ -1,20 +1,49 @@
 import type { RequestHandler } from "express";
+import { and, eq } from "drizzle-orm";
+import { db } from "../config/db.js";
+import { users } from "../drizzle/schema.js";
 import { ApiError } from "../utils/ApiError.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
 import { verifyToken } from "../utils/jwt.js";
 
-const requireAuth: RequestHandler = (req, _res, next) => {
+const requireAuth: RequestHandler = asyncHandler(async (req, _res, next) => {
   const header = req.headers.authorization;
 
   if (!header?.startsWith("Bearer ")) {
-    return next(new ApiError(401, "Authentication required"));
+    throw new ApiError(401, "Authentication required");
   }
 
-  try {
-    req.user = verifyToken(header.slice(7));
-    next();
-  } catch {
-    next(new ApiError(401, "Invalid or expired token"));
+  const payload = verifyToken(header.slice(7));
+  const [user] = await db
+    .select({
+      userId: users.id,
+      clinicId: users.clinicId,
+      role: users.role,
+      isActive: users.isActive,
+      tokenVersion: users.tokenVersion,
+    })
+    .from(users)
+    .where(
+      and(eq(users.id, payload.userId), eq(users.clinicId, payload.clinicId)),
+    )
+    .limit(1);
+
+  if (
+    !user ||
+    !user.isActive ||
+    user.role !== payload.role ||
+    user.tokenVersion !== payload.tokenVersion
+  ) {
+    throw new ApiError(401, "Account is inactive or session has been revoked");
   }
-};
+
+  req.user = {
+    userId: user.userId,
+    clinicId: user.clinicId,
+    role: user.role,
+    tokenVersion: user.tokenVersion,
+  };
+  next();
+});
 
 export { requireAuth };

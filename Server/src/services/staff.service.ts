@@ -1,4 +1,5 @@
 import bcrypt from "bcrypt";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../config/db.js";
 import { doctors, users } from "../drizzle/schema.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -49,4 +50,58 @@ const createStaff = async (clinicId: number, input: StaffInput) => {
   }
 };
 
-export { createStaff };
+const listStaff = async (clinicId: number) => {
+  const staff = await db
+    .select()
+    .from(users)
+    .where(
+      and(
+        eq(users.clinicId, clinicId),
+        inArray(users.role, ["receptionist", "doctor"]),
+      ),
+    )
+    .orderBy(asc(users.id));
+
+  return staff.map(publicUser);
+};
+
+const deactivateStaff = async (clinicId: number, staffId: number) =>
+  db.transaction(async (tx) => {
+    const [staffUser] = await tx
+      .select()
+      .from(users)
+      .where(
+        and(
+          eq(users.id, staffId),
+          eq(users.clinicId, clinicId),
+          inArray(users.role, ["receptionist", "doctor"]),
+        ),
+      )
+      .limit(1)
+      .for("update");
+
+    if (!staffUser) {
+      throw new ApiError(404, "Staff member not found");
+    }
+
+    if (!staffUser.isActive) {
+      return publicUser(staffUser);
+    }
+
+    const [deactivatedUser] = await tx
+      .update(users)
+      .set({
+        isActive: false,
+        tokenVersion: sql`${users.tokenVersion} + 1`,
+      })
+      .where(eq(users.id, staffId))
+      .returning();
+
+    if (!deactivatedUser) {
+      throw new Error("Staff deactivation returned no row");
+    }
+
+    return publicUser(deactivatedUser);
+  });
+
+export { createStaff, deactivateStaff, listStaff };

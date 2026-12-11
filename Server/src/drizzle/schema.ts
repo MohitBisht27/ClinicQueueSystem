@@ -53,6 +53,8 @@ export const users = pgTable(
     email: text().notNull(),
     passwordHash: text().notNull(),
     role: roleEnum().notNull(),
+    isActive: boolean().notNull().default(true),
+    tokenVersion: integer().notNull().default(0),
     createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [

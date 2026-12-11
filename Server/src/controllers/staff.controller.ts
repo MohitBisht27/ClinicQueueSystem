@@ -1,5 +1,9 @@
 import type { RequestHandler } from "express";
-import { createStaff } from "../services/staff.service.js";
+import {
+  createStaff,
+  deactivateStaff,
+  listStaff,
+} from "../services/staff.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -17,4 +21,35 @@ const createStaffController: RequestHandler = asyncHandler(
   },
 );
 
-export { createStaffController };
+const listStaffController: RequestHandler = asyncHandler(
+  async (req, res) => {
+    if (!req.user) {
+      throw new ApiError(401, "Authentication required");
+    }
+
+    const staff = await listStaff(req.user.clinicId);
+    res.status(200).json(new ApiResponse(200, { staff }, "Staff retrieved"));
+  },
+);
+
+const deactivateStaffController: RequestHandler = asyncHandler(
+  async (req, res) => {
+    if (!req.user) {
+      throw new ApiError(401, "Authentication required");
+    }
+
+    const staff = await deactivateStaff(
+      req.user.clinicId,
+      Number(req.params.id),
+    );
+    res
+      .status(200)
+      .json(new ApiResponse(200, { user: staff }, "Staff deactivated"));
+  },
+);
+
+export {
+  createStaffController,
+  deactivateStaffController,
+  listStaffController,
+};
