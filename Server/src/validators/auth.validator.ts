@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { LoginInput, RegisterInput } from "../types/index.js";
 import {
   emailSchema,
   phoneSchema,
@@ -33,15 +34,11 @@ const registerSchema = z.object({
     .min(1, "Clinic address is required")
     .max(300, "Clinic address must be at most 300 characters"),
   clinicPhone: phoneSchema,
-});
+}) satisfies z.ZodType<RegisterInput>;
 
 const loginSchema = z.object({
   email: emailSchema,
   password: loginPasswordSchema,
-});
-
-type RegisterInput = z.infer<typeof registerSchema>;
-type LoginInput = z.infer<typeof loginSchema>;
+}) satisfies z.ZodType<LoginInput>;
 
 export { loginSchema, registerSchema };
-export type { LoginInput, RegisterInput };

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  getPublicQueueController,
   getPublicTokenController,
   joinPublicQueueController,
 } from "../controllers/publicQueue.controller.js";
@@ -18,6 +19,12 @@ import {
 
 const router = Router();
 
+router.get(
+  "/queues/:publicId",
+  publicTokenStatusRateLimiter,
+  validateParams(publicIdParamsSchema),
+  getPublicQueueController,
+);
 router.post(
   "/queues/:publicId/join",
   publicQueueJoinRateLimiter,

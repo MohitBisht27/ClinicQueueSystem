@@ -1,11 +1,4 @@
-import type { roleEnum } from "../drizzle/schema.js";
-
-export type AuthUser = {
-  userId: number;
-  clinicId: number;
-  role: (typeof roleEnum.enumValues)[number];
-  tokenVersion: number;
-};
+import type { AuthUser } from "./auth.types.js";
 
 declare global {
   namespace Express {
@@ -14,3 +7,5 @@ declare global {
     }
   }
 }
+
+export type { AuthUser };

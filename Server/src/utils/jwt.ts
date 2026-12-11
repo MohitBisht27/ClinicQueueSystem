@@ -2,6 +2,7 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { roleEnum } from "../drizzle/schema.js";
+import type { TokenPayload } from "../types/index.js";
 import { ApiError } from "./ApiError.js";
 
 const tokenPayloadSchema = z.object({
@@ -9,9 +10,8 @@ const tokenPayloadSchema = z.object({
   clinicId: z.number().int().positive(),
   role: z.enum(roleEnum.enumValues),
   tokenVersion: z.number().int().nonnegative(),
-});
+}) satisfies z.ZodType<TokenPayload>;
 
-type TokenPayload = z.infer<typeof tokenPayloadSchema>;
 const JWT_ISSUER = "clinic-queue-system";
 const JWT_AUDIENCE = "clinic-queue-system-api";
 

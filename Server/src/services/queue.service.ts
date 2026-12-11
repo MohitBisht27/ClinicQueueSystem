@@ -1,18 +1,40 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "../config/db.js";
-import { doctors, queues } from "../drizzle/schema.js";
+import { doctors, queues, tokens } from "../drizzle/schema.js";
+import type {
+  AuthUser,
+  CreateQueueInput,
+  CreateStaffTokenInput,
+  QueueStatus,
+} from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { todayInClinicTimezone } from "../utils/data.js";
 import { isUniqueViolation } from "../utils/dbErrors.js";
-import {
-  canTransitionQueueStatus,
-  type QueueStatus,
-} from "../utils/queueRules.js";
-import type {
-  CreateQueueInput,
-  CreateStaffTokenInput,
-} from "../validators/queue.validator.js";
+import { canTransitionQueueStatus } from "../utils/queueRules.js";
 import { createToken, toStaffToken } from "./queueToken.service.js";
+
+const queueAccessCondition = (actor: AuthUser, queueId: number) => {
+  const clinicConditions = [
+    eq(queues.id, queueId),
+    eq(queues.clinicId, actor.clinicId),
+  ];
+
+  if (actor.role === "doctor") {
+    const doctorIds = db
+      .select({ id: doctors.id })
+      .from(doctors)
+      .where(
+        and(
+          eq(doctors.userId, actor.userId),
+          eq(doctors.clinicId, actor.clinicId),
+        ),
+      );
+
+    return and(...clinicConditions, inArray(queues.doctorId, doctorIds));
+  }
+
+  return and(...clinicConditions);
+};
 
 const toStaffQueue = (queue: typeof queues.$inferSelect) => ({
   id: queue.id,
@@ -145,10 +167,48 @@ const updateQueueStatus = async (
     return toStaffQueue(updatedQueue);
   });
 
+const listQueueTokens = async (actor: AuthUser, queueId: number) => {
+  const [queue] = await db
+    .select({
+      id: queues.id,
+      publicId: queues.publicId,
+      doctorId: queues.doctorId,
+      doctorName: doctors.name,
+      specialization: doctors.specialization,
+      queueDate: queues.queueDate,
+      status: queues.status,
+      lastTokenNumber: queues.lastTokenNumber,
+    })
+    .from(queues)
+    .innerJoin(
+      doctors,
+      and(eq(doctors.id, queues.doctorId), eq(doctors.clinicId, actor.clinicId)),
+    )
+    .where(queueAccessCondition(actor, queueId))
+    .limit(1);
+
+  if (!queue) {
+    throw new ApiError(404, "Queue not found");
+  }
+
+  const queueTokens = await db
+    .select()
+    .from(tokens)
+    .where(eq(tokens.queueId, queue.id))
+    .orderBy(desc(tokens.isPriority), asc(tokens.tokenNumber));
+
+  return {
+    queue,
+    tokens: queueTokens.map(toStaffToken),
+  };
+};
+
 export {
   createQueue,
   createQueueToken,
   listQueues,
+  listQueueTokens,
+  queueAccessCondition,
   toStaffQueue,
   updateQueueStatus,
 };

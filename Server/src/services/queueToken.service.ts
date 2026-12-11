@@ -1,18 +1,9 @@
-import { and, count, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, count, eq, inArray, lte, or, sql } from "drizzle-orm";
 import { db } from "../config/db.js";
-import { queues, tokenSourceEnum, tokens } from "../drizzle/schema.js";
+import { queues, tokens } from "../drizzle/schema.js";
+import type { CreateTokenInput } from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { normalizePhone } from "../utils/phone.js";
-
-type TokenSource = (typeof tokenSourceEnum.enumValues)[number];
-
-type CreateTokenInput = {
-  queueId: number;
-  patientName: string;
-  patientPhone: string;
-  source?: TokenSource;
-  isPriority?: boolean;
-};
 
 const createToken = async ({
   queueId,
@@ -128,16 +119,26 @@ const getPublicToken = async (publicId: string) => {
   if (token.status === "called") {
     position = 0;
   } else if (token.status === "waiting") {
+    const waitingAheadCondition = token.isPriority
+      ? and(
+          eq(tokens.queueId, token.queueId),
+          eq(tokens.status, "waiting"),
+          eq(tokens.isPriority, true),
+          lte(tokens.tokenNumber, token.tokenNumber),
+        )
+      : and(
+          eq(tokens.queueId, token.queueId),
+          eq(tokens.status, "waiting"),
+          or(
+            eq(tokens.isPriority, true),
+            lte(tokens.tokenNumber, token.tokenNumber),
+          ),
+        );
+
     const [result] = await db
       .select({ position: count() })
       .from(tokens)
-      .where(
-        and(
-          eq(tokens.queueId, token.queueId),
-          eq(tokens.status, "waiting"),
-          lte(tokens.tokenNumber, token.tokenNumber),
-        ),
-      );
+      .where(waitingAheadCondition);
     position = result?.position ?? 0;
   }
 

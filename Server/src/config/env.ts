@@ -19,7 +19,13 @@ const jwtExpiresInSchema = z
       d: 24 * 60 * 60,
     };
 
-    return Number(match[1]) * multipliers[match[2] ?? "s"];
+    const unit = match[2] ?? "s";
+    const multiplier = multipliers[unit];
+    if (multiplier === undefined) {
+      return Number.NaN;
+    }
+
+    return Number(match[1]) * multiplier;
   })
   .refine(Number.isSafeInteger, "duration is too large");
 

@@ -5,26 +5,33 @@ import {
   logout,
   registerClinicAdmin,
 } from "../services/auth.service.js";
+import type { LoginInput, RegisterInput } from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
-const registerClinicAdminController: RequestHandler = asyncHandler(
-  async (req, res) => {
-    const result = await registerClinicAdmin(req.body);
-    res
-      .status(201)
-      .json(
-        new ApiResponse(
-          201,
-          result,
-          "Clinic administrator registered successfully",
-        ),
-      );
-  },
-);
+const registerClinicAdminController: RequestHandler<
+  Record<string, never>,
+  unknown,
+  RegisterInput
+> = asyncHandler(async (req, res) => {
+  const result = await registerClinicAdmin(req.body);
+  res
+    .status(201)
+    .json(
+      new ApiResponse(
+        201,
+        result,
+        "Clinic administrator registered successfully",
+      ),
+    );
+});
 
-const loginController: RequestHandler = asyncHandler(async (req, res) => {
+const loginController: RequestHandler<
+  Record<string, never>,
+  unknown,
+  LoginInput
+> = asyncHandler(async (req, res) => {
   const result = await login(req.body);
   res.status(200).json(new ApiResponse(200, result, "Login successful"));
 });

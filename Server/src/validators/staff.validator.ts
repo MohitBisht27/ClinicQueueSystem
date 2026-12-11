@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { StaffInput } from "../types/index.js";
 import {
   emailSchema,
   strongPasswordSchema,
@@ -28,7 +29,7 @@ const staffSchema = z.discriminatedUnion("role", [
       .min(1, "Specialization is required")
       .max(100, "Specialization must be at most 100 characters"),
   }),
-]);
+]) satisfies z.ZodType<StaffInput>;
 
 const staffIdParamsSchema = z.object({
   id: z
@@ -37,7 +38,4 @@ const staffIdParamsSchema = z.object({
     .refine((value) => Number.isSafeInteger(Number(value))),
 });
 
-type StaffInput = z.infer<typeof staffSchema>;
-
 export { staffIdParamsSchema, staffSchema };
-export type { StaffInput };

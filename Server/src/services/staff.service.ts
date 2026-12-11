@@ -5,7 +5,7 @@ import { doctors, users } from "../drizzle/schema.js";
 import { ApiError } from "../utils/ApiError.js";
 import { isUniqueViolation } from "../utils/dbErrors.js";
 import { publicUser } from "../utils/publicUser.js";
-import type { StaffInput } from "../validators/staff.validator.js";
+import type { StaffInput } from "../types/index.js";
 
 const SALT_ROUNDS = 12;
 

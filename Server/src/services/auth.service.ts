@@ -6,10 +6,7 @@ import { ApiError } from "../utils/ApiError.js";
 import { isUniqueViolation } from "../utils/dbErrors.js";
 import { signToken } from "../utils/jwt.js";
 import { publicUser } from "../utils/publicUser.js";
-import type {
-  LoginInput,
-  RegisterInput,
-} from "../validators/auth.validator.js";
+import type { LoginInput, RegisterInput } from "../types/index.js";
 
 const SALT_ROUNDS = 12;
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", SALT_ROUNDS);

@@ -1,6 +1,4 @@
-import type { queueStatusEnum } from "../drizzle/schema.js";
-
-type QueueStatus = (typeof queueStatusEnum.enumValues)[number];
+import type { QueueStatus } from "../types/index.js";
 
 const allowedQueueTransitions: Record<QueueStatus, readonly QueueStatus[]> = {
   open: ["paused", "closed"],
@@ -14,4 +12,3 @@ const canTransitionQueueStatus = (
 ): boolean => current === next || allowedQueueTransitions[current].includes(next);
 
 export { canTransitionQueueStatus };
-export type { QueueStatus };

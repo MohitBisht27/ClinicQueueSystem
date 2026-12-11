@@ -1,11 +1,16 @@
 import { z } from "zod";
-import { queueStatusEnum } from "../drizzle/schema.js";
-import { tokenSourceEnum } from "../drizzle/schema.js";
+import { queueStatusEnum, tokenSourceEnum } from "../drizzle/schema.js";
+import type {
+  CreateQueueInput,
+  CreateStaffTokenInput,
+  JoinQueueInput,
+  UpdateQueueStatusInput,
+} from "../types/index.js";
 import { phoneSchema } from "./common.validator.js";
 
 const createQueueSchema = z.object({
   doctorId: z.number().int().positive(),
-});
+}) satisfies z.ZodType<CreateQueueInput>;
 
 const positiveIdParamSchema = z
   .string()
@@ -27,7 +32,7 @@ const publicIdParamsSchema = z.object({
 
 const updateQueueStatusSchema = z.object({
   status: z.enum(queueStatusEnum.enumValues),
-});
+}) satisfies z.ZodType<UpdateQueueStatusInput>;
 
 const joinQueueSchema = z.object({
   patientName: z
@@ -36,16 +41,12 @@ const joinQueueSchema = z.object({
     .min(1, "Patient name is required")
     .max(100, "Patient name must be at most 100 characters"),
   patientPhone: phoneSchema,
-});
+}) satisfies z.ZodType<JoinQueueInput>;
 
 const createStaffTokenSchema = joinQueueSchema.extend({
   source: z.enum(tokenSourceEnum.enumValues).default("walk_in"),
   isPriority: z.boolean().default(false),
-});
-
-type CreateQueueInput = z.infer<typeof createQueueSchema>;
-type JoinQueueInput = z.infer<typeof joinQueueSchema>;
-type CreateStaffTokenInput = z.infer<typeof createStaffTokenSchema>;
+}) satisfies z.ZodType<CreateStaffTokenInput, unknown>;
 
 export {
   createQueueSchema,
@@ -57,4 +58,3 @@ export {
   queueTokenPublicIdParamsSchema,
   updateQueueStatusSchema,
 };
-export type { CreateQueueInput, CreateStaffTokenInput, JoinQueueInput };

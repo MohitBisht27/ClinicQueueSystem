@@ -1,32 +1,10 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "../config/db.js";
-import { doctors, queues, tokens } from "../drizzle/schema.js";
+import { queues, tokens } from "../drizzle/schema.js";
 import { ApiError } from "../utils/ApiError.js";
-import type { AuthUser } from "../types/express.d.js";
+import type { AuthUser, TokenStatus } from "../types/index.js";
+import { queueAccessCondition } from "./queue.service.js";
 import { toStaffToken } from "./queueToken.service.js";
-
-const queueAccessCondition = (actor: AuthUser, queueId: number) => {
-  const clinicConditions = [
-    eq(queues.id, queueId),
-    eq(queues.clinicId, actor.clinicId),
-  ];
-
-  if (actor.role === "doctor") {
-    const doctorIds = db
-      .select({ id: doctors.id })
-      .from(doctors)
-      .where(
-        and(
-          eq(doctors.userId, actor.userId),
-          eq(doctors.clinicId, actor.clinicId),
-        ),
-      );
-
-    return and(...clinicConditions, inArray(queues.doctorId, doctorIds));
-  }
-
-  return and(...clinicConditions);
-};
 
 const callNextToken = async (actor: AuthUser, queueId: number) =>
   db.transaction(async (tx) => {
@@ -84,7 +62,7 @@ const transitionQueueToken = async (
   actor: AuthUser,
   queueId: number,
   tokenPublicId: string,
-  status: "skipped" | "done" | "cancelled" | "no_show",
+  status: Exclude<TokenStatus, "waiting" | "called">,
 ) =>
   db.transaction(async (tx) => {
     const [queue] = await tx

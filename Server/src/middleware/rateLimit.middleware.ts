@@ -1,11 +1,6 @@
 import { rateLimit } from "express-rate-limit";
+import type { RateLimiterConfig } from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
-
-type RateLimiterConfig = {
-  windowMs: number;
-  limit: number;
-  message: string;
-};
 
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 const ONE_HOUR_MS = 60 * 60 * 1000;

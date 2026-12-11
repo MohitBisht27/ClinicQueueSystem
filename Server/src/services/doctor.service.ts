@@ -1,3 +1,4 @@
+
 import { eq } from "drizzle-orm";
 import { db } from "../config/db.js";
 import { doctors } from "../drizzle/schema.js";

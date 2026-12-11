@@ -6,6 +6,7 @@ import {
   createQueueController,
   createQueueTokenController,
   listQueuesController,
+  listQueueTokensController,
   markQueueTokenNoShowController,
   markQueueTokenNotifiedController,
   skipQueueTokenController,
@@ -35,6 +36,12 @@ router.post(
   createQueueController,
 );
 router.get("/", requireAuth, listQueuesController);
+router.get(
+  "/:id/tokens",
+  requireAuth,
+  validateParams(queueIdParamsSchema),
+  listQueueTokensController,
+);
 router.post(
   "/:id/tokens",
   requireAuth,
