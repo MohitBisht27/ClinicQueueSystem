@@ -12,6 +12,7 @@
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
     "noEmit": true,
+    "typeRoots": ["./node_modules/@types"],
 
     /* Linting */
     "strict": true,

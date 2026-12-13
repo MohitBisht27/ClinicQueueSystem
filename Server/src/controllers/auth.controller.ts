@@ -9,6 +9,11 @@ import type { LoginInput, RegisterInput } from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import {
+  clearAuthCookie,
+  extractAuthToken,
+  setAuthCookie,
+} from "../utils/authCookie.js";
 
 const registerClinicAdminController: RequestHandler<
   Record<string, never>,
@@ -16,6 +21,7 @@ const registerClinicAdminController: RequestHandler<
   RegisterInput
 > = asyncHandler(async (req, res) => {
   const result = await registerClinicAdmin(req.body);
+  setAuthCookie(res, result.token);
   res
     .status(201)
     .json(
@@ -33,6 +39,7 @@ const loginController: RequestHandler<
   LoginInput
 > = asyncHandler(async (req, res) => {
   const result = await login(req.body);
+  setAuthCookie(res, result.token);
   res.status(200).json(new ApiResponse(200, result, "Login successful"));
 });
 
@@ -42,7 +49,8 @@ const meController: RequestHandler = asyncHandler(async (req, res) => {
   }
 
   const user = await getCurrentUser(req.user.userId);
-  res.status(200).json(new ApiResponse(200, { user }, "OK"));
+  const token = extractAuthToken(req);
+  res.status(200).json(new ApiResponse(200, { user, token }, "OK"));
 });
 
 const logoutController: RequestHandler = asyncHandler(async (req, res) => {
@@ -51,6 +59,7 @@ const logoutController: RequestHandler = asyncHandler(async (req, res) => {
   }
 
   await logout(req.user.userId);
+  clearAuthCookie(res);
   res.status(200).json(new ApiResponse(200, null, "Logged out successfully"));
 });
 

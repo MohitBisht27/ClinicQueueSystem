@@ -4,16 +4,17 @@ import { db } from "../config/db.js";
 import { users } from "../drizzle/schema.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { extractAuthToken } from "../utils/authCookie.js";
 import { verifyToken } from "../utils/jwt.js";
 
 const requireAuth: RequestHandler = asyncHandler(async (req, _res, next) => {
-  const header = req.headers.authorization;
+  const token = extractAuthToken(req);
 
-  if (!header?.startsWith("Bearer ")) {
+  if (!token) {
     throw new ApiError(401, "Authentication required");
   }
 
-  const payload = verifyToken(header.slice(7));
+  const payload = verifyToken(token);
   const [user] = await db
     .select({
       userId: users.id,
