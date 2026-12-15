@@ -30,8 +30,9 @@ const formatMemberDate = (isoDate: string): string =>
 export function SettingsPage() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { user, status } = useAppSelector((state) => state.auth);
-  const { clinic } = useAppSelector((state) => state.dashboard);
+  const user = useAppSelector((state) => state.auth.user);
+  const status = useAppSelector((state) => state.auth.status);
+  const clinic = useAppSelector((state) => state.dashboard.clinic);
 
   useEffect(() => {
     if (!clinic) {

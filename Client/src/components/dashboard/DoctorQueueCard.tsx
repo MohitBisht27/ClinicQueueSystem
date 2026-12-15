@@ -5,6 +5,7 @@ import {
   Plus,
   QrCode,
   Square,
+  UserPlus,
 } from "lucide-react";
 import { InitialAvatar } from "@/components/dashboard/InitialAvatar";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +28,7 @@ interface DoctorQueueCardProps {
   onChangeStatus: (queue: QueueListItem, status: QueueStatus) => void;
   onShowQr: (queue: QueueListItem) => void;
   onMonitorQueue: (queueId: number) => void;
+  onAddPatient?: (queue: QueueListItem) => void;
 }
 
 const STATUS_LABELS: Record<QueueStatus, string> = {
@@ -45,6 +47,7 @@ export function DoctorQueueCard({
   onChangeStatus,
   onShowQr,
   onMonitorQueue,
+  onAddPatient,
 }: DoctorQueueCardProps) {
   const waitingCount = tokens.filter((t) => t.status === "waiting").length;
   const calledToken = tokens.find((t) => t.status === "called");
@@ -123,6 +126,17 @@ export function DoctorQueueCard({
             )
           ) : (
             <>
+              {canManageQueues && queue.status === "open" && onAddPatient && (
+                <Button
+                  size="sm"
+                  onClick={() => onAddPatient(queue)}
+                  disabled={isBusy}
+                  className="flex-1"
+                >
+                  <UserPlus className="size-4" />
+                  Add Patient
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="secondary"

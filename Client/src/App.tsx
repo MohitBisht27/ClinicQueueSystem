@@ -1,5 +1,11 @@
 import { useEffect } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
 import {
   AdminOnlyRoute,
   ProtectedRoute,
@@ -17,41 +23,53 @@ import {
   PublicTokenTrackerPage,
 } from "@/pages/PublicQueuePages";
 import { RegisterPage } from "@/pages/RegisterPage";
-import { useAppDispatch } from "@/store/hooks";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchCurrentUser } from "@/store/slices/authSlice";
 
-export function App() {
+function AppRoutes() {
   const dispatch = useAppDispatch();
+  const { pathname } = useLocation();
+  const isBootstrapping = useAppSelector((state) => state.auth.isBootstrapping);
 
   useEffect(() => {
-    void dispatch(fetchCurrentUser());
-  }, [dispatch]);
+    const isPublicPatientRoute =
+      pathname.startsWith("/q/") || pathname.startsWith("/t/");
+    if (isBootstrapping && !isPublicPatientRoute) {
+      void dispatch(fetchCurrentUser());
+    }
+  }, [dispatch, isBootstrapping, pathname]);
 
   return (
+    <Routes>
+      <Route path="/q/:publicId" element={<PublicQueueJoinPage />} />
+      <Route path="/t/:publicId" element={<PublicTokenTrackerPage />} />
+
+      <Route element={<PublicOnlyRoute />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+      </Route>
+
+      <Route element={<ProtectedRoute />}>
+        <Route path="/" element={<OverviewPage />} />
+        <Route path="/queues" element={<QueuesPage />} />
+        <Route path="/monitor" element={<LiveMonitorPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+
+        <Route element={<AdminOnlyRoute />}>
+          <Route path="/staff" element={<StaffPage />} />
+          <Route path="/analytics" element={<AnalyticsPage />} />
+        </Route>
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+export function App() {
+  return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/q/:publicId" element={<PublicQueueJoinPage />} />
-        <Route path="/t/:publicId" element={<PublicTokenTrackerPage />} />
-
-        <Route element={<PublicOnlyRoute />}>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
-        </Route>
-
-        <Route element={<ProtectedRoute />}>
-          <Route path="/" element={<OverviewPage />} />
-          <Route path="/queues" element={<QueuesPage />} />
-          <Route path="/monitor" element={<LiveMonitorPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-
-          <Route element={<AdminOnlyRoute />}>
-            <Route path="/staff" element={<StaffPage />} />
-            <Route path="/analytics" element={<AnalyticsPage />} />
-          </Route>
-        </Route>
-
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <AppRoutes />
     </BrowserRouter>
   );
 }

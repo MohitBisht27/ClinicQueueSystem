@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Activity, Clock, MapPin, RefreshCw, Stethoscope } from "lucide-react";
+import {
+  Activity,
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  RefreshCw,
+  Stethoscope,
+} from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -202,32 +210,67 @@ export function PublicQueueJoinPage() {
   );
 }
 
+const TERMINAL_TOKEN_STATUSES = new Set<PublicTokenStatus["status"]>([
+  "done",
+  "skipped",
+  "cancelled",
+  "no_show",
+]);
+
+const TOKEN_STATUS_LABELS: Record<PublicTokenStatus["status"], string> = {
+  waiting: "Waiting in Queue",
+  called: "Your Turn — Please Proceed",
+  done: "Completed",
+  skipped: "Skipped",
+  cancelled: "Cancelled",
+  no_show: "No-Show",
+};
+
 export function PublicTokenTrackerPage() {
   const { publicId } = useParams<{ publicId: string }>();
   const [token, setToken] = useState<PublicTokenStatus | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<ApiErrorPayload | null>(null);
 
-  const fetchToken = useCallback(async () => {
-    if (!publicId) return;
-    try {
-      const res = await publicQueueApi.getPublicToken(publicId);
-      setToken(res.data.token);
-      setError(null);
-    } catch (err) {
-      setError(extractApiError(err));
-    } finally {
-      setLoading(false);
-    }
-  }, [publicId]);
+  const fetchToken = useCallback(
+    async (manual = false) => {
+      if (!publicId) return;
+      if (manual) {
+        setIsRefreshing(true);
+      }
+      try {
+        const res = await publicQueueApi.getPublicToken(publicId);
+        setToken(res.data.token);
+        setError(null);
+      } catch (err) {
+        setError(extractApiError(err));
+      } finally {
+        setLoading(false);
+        if (manual) {
+          setIsRefreshing(false);
+        }
+      }
+    },
+    [publicId],
+  );
 
   useEffect(() => {
     void fetchToken();
+  }, [fetchToken]);
+
+  const tokenStatus = token?.status;
+  const isTerminal = tokenStatus
+    ? TERMINAL_TOKEN_STATUSES.has(tokenStatus)
+    : false;
+
+  useEffect(() => {
+    if (isTerminal) return;
     const timer = window.setInterval(() => {
       void fetchToken();
     }, 10_000);
     return () => window.clearInterval(timer);
-  }, [fetchToken]);
+  }, [fetchToken, isTerminal]);
 
   return (
     <main className="min-h-screen bg-[#f4f8f6] px-4 py-8 flex items-center justify-center">
@@ -255,17 +298,19 @@ export function PublicTokenTrackerPage() {
             <Card className="border-[#dce7e2] text-center">
               <CardHeader>
                 <div className="flex justify-center">
-                  <Badge variant={token.status} className="capitalize">
-                    {token.status === "called"
-                      ? "Your Turn — Please Proceed"
-                      : token.status.replace("_", " ")}
+                  <Badge variant={token.status}>
+                    {TOKEN_STATUS_LABELS[token.status]}
                   </Badge>
                 </div>
                 <CardTitle className="pt-3 text-5xl font-extrabold tabular-nums text-[#1e3f35]">
                   #{token.tokenNumber}
                 </CardTitle>
                 <CardDescription>
-                  Auto-refreshes every 10 seconds
+                  {token.status === "done"
+                    ? "Visit completed · No longer in the queue"
+                    : isTerminal
+                      ? "Token closed · No longer in the active queue"
+                      : "Auto-refreshes every 10 seconds"}
                 </CardDescription>
               </CardHeader>
 
@@ -291,13 +336,42 @@ export function PublicTokenTrackerPage() {
                   </div>
                 )}
 
+                {token.status === "done" && (
+                  <div className="rounded-xl border border-[#b9e2cf] bg-[#e5f5ed] p-4 text-sm text-[#1f5e48]">
+                    <CheckCircle2 className="mx-auto mb-1.5 size-5" />
+                    <p className="font-semibold">Consultation Completed</p>
+                    <p className="mt-1 text-xs">
+                      Your visit is finished and token #{token.tokenNumber} has
+                      been removed from the active queue.
+                    </p>
+                  </div>
+                )}
+
+                {(token.status === "skipped" ||
+                  token.status === "cancelled" ||
+                  token.status === "no_show") && (
+                  <div className="rounded-xl border border-[#f3d49b] bg-[#fef9ee] p-4 text-sm text-[#7a4b0b]">
+                    <AlertCircle className="mx-auto mb-1.5 size-5" />
+                    <p className="font-semibold">
+                      Token {TOKEN_STATUS_LABELS[token.status]}
+                    </p>
+                    <p className="mt-1 text-xs">
+                      This token is no longer active in the queue. Please
+                      contact reception if you need assistance.
+                    </p>
+                  </div>
+                )}
+
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => void fetchToken()}
+                  disabled={isRefreshing}
+                  onClick={() => void fetchToken(true)}
                 >
-                  <RefreshCw className="size-3.5" />
-                  Refresh Now
+                  <RefreshCw
+                    className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+                  />
+                  {isRefreshing ? "Refreshing..." : "Refresh Now"}
                 </Button>
               </CardContent>
             </Card>

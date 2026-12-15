@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import {
   BellRing,
+  ChevronDown,
+  ChevronUp,
   Megaphone,
-  Plus,
   QrCode,
+  UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AddTokenModal } from "@/components/dashboard/AddTokenModal";
@@ -29,34 +31,58 @@ const POLL_INTERVAL_MS = 15_000;
 export function LiveMonitorPage() {
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
-  const { clinic, queues, tokensByQueueId, selectedQueueId, isMutating } =
-    useAppSelector((state) => state.dashboard);
+  const {
+    clinic,
+    doctors,
+    queues,
+    tokensByQueueId,
+    selectedQueueId,
+    isMutating,
+  } = useAppSelector((state) => state.dashboard);
 
   const [addTokenOpen, setAddTokenOpen] = useState(false);
   const [qrQueue, setQrQueue] = useState<QueueListItem | null>(null);
+  const [showClosedHistory, setShowClosedHistory] = useState(false);
 
   useEffect(() => {
-    if (queues.length === 0) {
-      void dispatch(fetchDashboardOverview());
-    }
-  }, [dispatch, queues.length]);
+    void dispatch(fetchDashboardOverview());
+  }, [dispatch]);
+
+  const isDoctor = user?.role === "doctor";
+  const ownDoctorIds = new Set(
+    doctors.filter((d) => d.userId === user?.id).map((d) => d.id),
+  );
+  const accessibleQueues = isDoctor
+    ? queues.filter((q) => ownDoctorIds.has(q.doctorId))
+    : queues;
 
   const activeQueue =
-    queues.find((q) => q.id === selectedQueueId) ?? queues[0] ?? null;
+    accessibleQueues.find((q) => q.id === selectedQueueId) ??
+    accessibleQueues[0] ??
+    null;
   const activeQueueId = activeQueue?.id ?? null;
 
   useEffect(() => {
     if (activeQueueId === null) return;
-    void dispatch(fetchQueueTokens(activeQueueId));
+    if (!tokensByQueueId[activeQueueId]) {
+      void dispatch(fetchQueueTokens(activeQueueId));
+    }
     const timer = window.setInterval(() => {
       void dispatch(fetchQueueTokens(activeQueueId));
     }, POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, activeQueueId]);
 
   const tokens = activeQueueId ? (tokensByQueueId[activeQueueId] ?? []) : [];
-  const waitingCount = tokens.filter((t) => t.status === "waiting").length;
-  const calledToken = tokens.find((t) => t.status === "called");
+  const activeTokens = tokens.filter(
+    (t) => t.status === "waiting" || t.status === "called",
+  );
+  const closedTokens = tokens.filter(
+    (t) => t.status !== "waiting" && t.status !== "called",
+  );
+  const waitingCount = activeTokens.filter((t) => t.status === "waiting").length;
+  const calledToken = activeTokens.find((t) => t.status === "called");
   const canIssueTokens =
     user?.role === "admin" || user?.role === "receptionist";
 
@@ -118,10 +144,15 @@ export function LiveMonitorPage() {
                 size="sm"
                 variant="secondary"
                 onClick={() => setAddTokenOpen(true)}
-                disabled={activeQueue.status === "closed"}
+                disabled={activeQueue.status !== "open"}
+                title={
+                  activeQueue.status !== "open"
+                    ? "Queue must be open to add a patient"
+                    : "Manually add a patient to this queue"
+                }
               >
-                <Plus className="size-4" />
-                Add Token
+                <UserPlus className="size-4" />
+                Add Patient
               </Button>
             )}
             <Button
@@ -141,7 +172,7 @@ export function LiveMonitorPage() {
         )
       }
     >
-      {queues.length === 0 ? (
+      {accessibleQueues.length === 0 ? (
         <Card>
           <CardContent className="p-10 text-center text-sm text-muted-foreground">
             No queues available yet. Open today&apos;s queue for a doctor from
@@ -152,7 +183,7 @@ export function LiveMonitorPage() {
         <div className="space-y-5">
           {/* Queue selector + Waiting room header (inspired by Preview Image 2) */}
           <Card className="border-[#dce7e2]">
-            <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <CardContent className="flex flex-col gap-4 p-5 pt-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <h2 className="text-lg font-bold text-[#1e3f35]">
@@ -171,21 +202,39 @@ export function LiveMonitorPage() {
                 </p>
               </div>
 
-              <div className="w-full sm:w-80">
-                <Select
-                  aria-label="Select queue to monitor"
-                  value={activeQueueId ?? ""}
-                  onChange={(e) =>
-                    dispatch(setSelectedQueueId(Number(e.target.value)))
-                  }
-                >
-                  {queues.map((q) => (
-                    <option key={q.id} value={q.id}>
-                      {q.doctorName} ({q.specialization}) — {q.queueDate} [
-                      {q.status}]
-                    </option>
-                  ))}
-                </Select>
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                <div className="w-full sm:w-72">
+                  <Select
+                    aria-label="Select queue to monitor"
+                    value={activeQueueId ?? ""}
+                    onChange={(e) =>
+                      dispatch(setSelectedQueueId(Number(e.target.value)))
+                    }
+                  >
+                    {accessibleQueues.map((q) => (
+                      <option key={q.id} value={q.id}>
+                        {q.doctorName} ({q.specialization}) — {q.queueDate} [
+                        {q.status}]
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                {activeQueue && (
+                  <Button
+                    size="sm"
+                    onClick={() => void handleCallNext()}
+                    disabled={
+                      isMutating ||
+                      activeQueue.status !== "open" ||
+                      Boolean(calledToken) ||
+                      waitingCount === 0
+                    }
+                    className="shrink-0"
+                  >
+                    <Megaphone className="size-4" />
+                    Call Next
+                  </Button>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -231,12 +280,54 @@ export function LiveMonitorPage() {
             </div>
           )}
 
-          {/* Token list */}
+          {/* Active waiting & currently called tokens */}
           <LiveWaitingList
-            tokens={tokens}
+            tokens={activeTokens}
             isMutating={isMutating}
             onAction={(pubId, action) => void handleTokenAction(pubId, action)}
+            emptyTitle={
+              closedTokens.length > 0
+                ? "No active patients remaining in the queue"
+                : undefined
+            }
+            emptyDescription={
+              closedTokens.length > 0
+                ? "All queued patients have been completed or closed. View them in Completed & closed below."
+                : undefined
+            }
           />
+
+          {/* Completed & closed history (kept separate from active Waiting room) */}
+          {closedTokens.length > 0 && (
+            <div className="space-y-3 pt-1">
+              <div className="flex items-center justify-between">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowClosedHistory((prev) => !prev)}
+                  className="gap-2 text-muted-foreground hover:text-[#1e3f35]"
+                >
+                  {showClosedHistory ? (
+                    <ChevronUp className="size-4" />
+                  ) : (
+                    <ChevronDown className="size-4" />
+                  )}
+                  <span>Completed &amp; closed</span>
+                  <Badge variant="outline">{closedTokens.length}</Badge>
+                </Button>
+              </div>
+              {showClosedHistory && (
+                <LiveWaitingList
+                  tokens={closedTokens}
+                  isMutating={isMutating}
+                  onAction={(pubId, action) =>
+                    void handleTokenAction(pubId, action)
+                  }
+                />
+              )}
+            </div>
+          )}
         </div>
       )}
 

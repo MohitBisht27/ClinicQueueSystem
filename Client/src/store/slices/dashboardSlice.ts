@@ -17,6 +17,8 @@ import type {
   QueueTokensDetail,
 } from "@/types/dashboard.types";
 
+const OVERVIEW_STALE_MS = 10_000;
+
 interface DashboardState {
   clinic: ClinicProfile | null;
   directory: ClinicStaffDirectory | null;
@@ -24,6 +26,7 @@ interface DashboardState {
   queues: QueueListItem[];
   tokensByQueueId: Record<number, QueueTokenRecord[]>;
   selectedQueueId: number | null;
+  loadingTokensQueueId: number | null;
   isLoadingOverview: boolean;
   isMutating: boolean;
   lastSyncedAt: string | null;
@@ -37,6 +40,7 @@ const initialState: DashboardState = {
   queues: [],
   tokensByQueueId: {},
   selectedQueueId: null,
+  loadingTokensQueueId: null,
   isLoadingOverview: false,
   isMutating: false,
   lastSyncedAt: null,
@@ -50,74 +54,117 @@ export const fetchDashboardOverview = createAsyncThunk<
     doctors: DoctorSummary[];
     queues: QueueListItem[];
     tokensByQueueId: Record<number, QueueTokenRecord[]>;
+    defaultQueueId: number | null;
   },
-  void,
+  { force?: boolean } | undefined,
   { rejectValue: ApiErrorPayload }
->("dashboard/fetchOverview", async (_, { getState, rejectWithValue }) => {
-  try {
-    const state = getState() as { auth?: { user?: PublicUser | null } };
-    const isAdmin = state.auth?.user?.role === "admin";
-    const isDoctor = state.auth?.user?.role === "doctor";
-    const userId = state.auth?.user?.id;
+>(
+  "dashboard/fetchOverview",
+  async (_, { getState, rejectWithValue }) => {
+    try {
+      const state = getState() as {
+        auth?: { user?: PublicUser | null };
+        dashboard?: DashboardState;
+      };
+      const isAdmin = state.auth?.user?.role === "admin";
+      const isDoctor = state.auth?.user?.role === "doctor";
+      const userId = state.auth?.user?.id;
+      const selectedId = state.dashboard?.selectedQueueId ?? null;
 
-    const [clinicRes, dirRes, doctorsRes, queuesRes] = await Promise.all([
-      clinicApi.getMyClinic(),
-      isAdmin ? clinicApi.getStaffDirectory() : Promise.resolve(null),
-      clinicApi.listDoctors(),
-      queueApi.listQueues(),
-    ]);
+      const [clinicRes, dirRes, doctorsRes, queuesRes] = await Promise.all([
+        clinicApi.getMyClinic(),
+        isAdmin ? clinicApi.getStaffDirectory() : Promise.resolve(null),
+        clinicApi.listDoctors(),
+        queueApi.listQueues(),
+      ]);
 
-    const todayStr = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Kolkata",
-    }).format(new Date());
+      const todayStr = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+      }).format(new Date());
 
-    const ownDoctorIds = new Set(
-      doctorsRes.data.doctors
-        .filter((d) => d.userId === userId)
-        .map((d) => d.id),
-    );
+      const ownDoctorIds = new Set(
+        doctorsRes.data.doctors
+          .filter((d) => d.userId === userId)
+          .map((d) => d.id),
+      );
 
-    const accessibleTodaysQueues = queuesRes.data.queues.filter(
-      (q) =>
-        q.queueDate === todayStr && (!isDoctor || ownDoctorIds.has(q.doctorId)),
-    );
+      const accessibleQueues = queuesRes.data.queues.filter(
+        (q) => !isDoctor || ownDoctorIds.has(q.doctorId),
+      );
+      const accessibleTodaysQueues = accessibleQueues.filter(
+        (q) => q.queueDate === todayStr,
+      );
+      const queuesToRefresh = accessibleQueues.filter(
+        (q) => q.queueDate === todayStr || q.id === selectedId,
+      );
 
-    const tokenEntries = await Promise.all(
-      accessibleTodaysQueues.map(async (q) => {
-        const detail = await queueApi.getQueueTokens(q.id);
-        return [q.id, detail.data.tokens] as const;
-      }),
-    );
+      const tokenEntries = await Promise.all(
+        queuesToRefresh.map(async (q) => {
+          const detail = await queueApi.getQueueTokens(q.id);
+          return [q.id, detail.data.tokens] as const;
+        }),
+      );
 
-    const tokensByQueueId: Record<number, QueueTokenRecord[]> = {};
-    for (const [id, tokens] of tokenEntries) {
-      tokensByQueueId[id] = tokens;
+      const tokensByQueueId: Record<number, QueueTokenRecord[]> = {};
+      for (const [id, tokens] of tokenEntries) {
+        tokensByQueueId[id] = tokens;
+      }
+
+      return {
+        clinic: clinicRes.data.clinic,
+        directory: dirRes ? dirRes.data : null,
+        doctors: doctorsRes.data.doctors,
+        queues: queuesRes.data.queues,
+        tokensByQueueId,
+        defaultQueueId:
+          accessibleTodaysQueues[0]?.id ?? accessibleQueues[0]?.id ?? null,
+      };
+    } catch (error) {
+      return rejectWithValue(extractApiError(error));
     }
-
-    return {
-      clinic: clinicRes.data.clinic,
-      directory: dirRes ? dirRes.data : null,
-      doctors: doctorsRes.data.doctors,
-      queues: queuesRes.data.queues,
-      tokensByQueueId,
-    };
-  } catch (error) {
-    return rejectWithValue(extractApiError(error));
-  }
-});
+  },
+  {
+    condition: (arg, { getState }) => {
+      const state = getState() as { dashboard: DashboardState };
+      if (state.dashboard.isLoadingOverview) {
+        return false;
+      }
+      if (arg?.force) {
+        return true;
+      }
+      if (state.dashboard.clinic && state.dashboard.lastSyncedAt) {
+        const ageMs =
+          Date.now() - new Date(state.dashboard.lastSyncedAt).getTime();
+        if (ageMs < OVERVIEW_STALE_MS) {
+          return false;
+        }
+      }
+      return true;
+    },
+  },
+);
 
 export const fetchQueueTokens = createAsyncThunk<
   QueueTokensDetail,
   number,
   { rejectValue: ApiErrorPayload }
->("dashboard/fetchQueueTokens", async (queueId, { rejectWithValue }) => {
-  try {
-    const res = await queueApi.getQueueTokens(queueId);
-    return res.data;
-  } catch (error) {
-    return rejectWithValue(extractApiError(error));
-  }
-});
+>(
+  "dashboard/fetchQueueTokens",
+  async (queueId, { rejectWithValue }) => {
+    try {
+      const res = await queueApi.getQueueTokens(queueId);
+      return res.data;
+    } catch (error) {
+      return rejectWithValue(extractApiError(error));
+    }
+  },
+  {
+    condition: (queueId, { getState }) => {
+      const state = getState() as { dashboard: DashboardState };
+      return state.dashboard.loadingTokensQueueId !== queueId;
+    },
+  },
+);
 
 export const createStaffMember = createAsyncThunk<
   PublicUser,
@@ -126,7 +173,7 @@ export const createStaffMember = createAsyncThunk<
 >("dashboard/createStaff", async (payload, { dispatch, rejectWithValue }) => {
   try {
     const res = await staffApi.createStaff(payload);
-    void dispatch(fetchDashboardOverview());
+    await dispatch(fetchDashboardOverview({ force: true }));
     return res.data.user;
   } catch (error) {
     return rejectWithValue(extractApiError(error));
@@ -142,7 +189,7 @@ export const deactivateStaffMember = createAsyncThunk<
   async (staffId, { dispatch, rejectWithValue }) => {
     try {
       const res = await staffApi.deactivateStaff(staffId);
-      void dispatch(fetchDashboardOverview());
+      await dispatch(fetchDashboardOverview({ force: true }));
       return res.data.user;
     } catch (error) {
       return rejectWithValue(extractApiError(error));
@@ -157,7 +204,7 @@ export const openDoctorQueue = createAsyncThunk<
 >("dashboard/openQueue", async (doctorId, { dispatch, rejectWithValue }) => {
   try {
     const res = await queueApi.openQueue({ doctorId });
-    await dispatch(fetchDashboardOverview());
+    await dispatch(fetchDashboardOverview({ force: true }));
     return res.data.id;
   } catch (error) {
     return rejectWithValue(extractApiError(error));
@@ -173,7 +220,7 @@ export const changeQueueStatus = createAsyncThunk<
   async ({ queueId, status }, { dispatch, rejectWithValue }) => {
     try {
       await queueApi.updateQueueStatus(queueId, status);
-      await dispatch(fetchDashboardOverview());
+      await dispatch(fetchDashboardOverview({ force: true }));
       return { queueId, status };
     } catch (error) {
       return rejectWithValue(extractApiError(error));
@@ -271,11 +318,8 @@ const dashboardSlice = createSlice({
           ...action.payload.tokensByQueueId,
         };
         state.lastSyncedAt = new Date().toISOString();
-        if (
-          state.selectedQueueId === null &&
-          action.payload.queues.length > 0
-        ) {
-          state.selectedQueueId = action.payload.queues[0]?.id ?? null;
+        if (state.selectedQueueId === null) {
+          state.selectedQueueId = action.payload.defaultQueueId;
         }
       })
       .addCase(fetchDashboardOverview.rejected, (state, action) => {
@@ -285,7 +329,11 @@ const dashboardSlice = createSlice({
           errors: [],
         };
       })
+      .addCase(fetchQueueTokens.pending, (state, action) => {
+        state.loadingTokensQueueId = action.meta.arg;
+      })
       .addCase(fetchQueueTokens.fulfilled, (state, action) => {
+        state.loadingTokensQueueId = null;
         state.tokensByQueueId[action.payload.queue.id] = action.payload.tokens;
         const idx = state.queues.findIndex(
           (q) => q.id === action.payload.queue.id,
@@ -294,6 +342,9 @@ const dashboardSlice = createSlice({
           state.queues[idx] = action.payload.queue;
         }
         state.lastSyncedAt = new Date().toISOString();
+      })
+      .addCase(fetchQueueTokens.rejected, (state) => {
+        state.loadingTokensQueueId = null;
       })
       .addCase(forceLogout, () => initialState)
       .addCase(logoutUser.fulfilled, () => initialState)
@@ -323,7 +374,8 @@ const dashboardSlice = createSlice({
         (action): action is PayloadAction<ApiErrorPayload | undefined> =>
           action.type.startsWith("dashboard/") &&
           action.type.endsWith("/rejected") &&
-          action.type !== fetchDashboardOverview.rejected.type,
+          action.type !== fetchDashboardOverview.rejected.type &&
+          action.type !== fetchQueueTokens.rejected.type,
         (state, action) => {
           state.isMutating = false;
           state.error = action.payload ?? {

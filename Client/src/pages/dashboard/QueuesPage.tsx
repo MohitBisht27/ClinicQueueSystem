@@ -7,9 +7,11 @@ import {
   Plus,
   QrCode,
   Square,
+  UserPlus,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { AddTokenModal } from "@/components/dashboard/AddTokenModal";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { DoctorQueueCard } from "@/components/dashboard/DoctorQueueCard";
 import { InitialAvatar } from "@/components/dashboard/InitialAvatar";
@@ -35,6 +37,9 @@ export function QueuesPage() {
   const { clinic, doctors, queues, tokensByQueueId, isMutating } =
     useAppSelector((state) => state.dashboard);
 
+  const [addPatientOpen, setAddPatientOpen] = useState(false);
+  const [addPatientQueue, setAddPatientQueue] =
+    useState<QueueListItem | null>(null);
   const [qrQueue, setQrQueue] = useState<QueueListItem | null>(null);
   const [closeConfirmQueue, setCloseConfirmQueue] =
     useState<QueueListItem | null>(null);
@@ -45,9 +50,19 @@ export function QueuesPage() {
 
   const canManageQueues =
     user?.role === "admin" || user?.role === "receptionist";
+  const isDoctor = user?.role === "doctor";
   const today = getTodayClinicDate();
-  const todaysQueues = queues.filter((q) => q.queueDate === today);
-  const pastQueues = queues.filter((q) => q.queueDate !== today);
+
+  const visibleDoctors = isDoctor
+    ? doctors.filter((d) => d.userId === user?.id)
+    : doctors;
+  const visibleDoctorIds = new Set(visibleDoctors.map((d) => d.id));
+  const accessibleQueues = queues.filter(
+    (q) => !isDoctor || visibleDoctorIds.has(q.doctorId),
+  );
+  const todaysQueues = accessibleQueues.filter((q) => q.queueDate === today);
+  const openTodaysQueues = todaysQueues.filter((q) => q.status === "open");
+  const pastQueues = accessibleQueues.filter((q) => q.queueDate !== today);
   const queueByDoctorId = new Map(todaysQueues.map((q) => [q.doctorId, q]));
 
   const handleOpenQueue = async (doctorId: number) => {
@@ -109,6 +124,26 @@ export function QueuesPage() {
     <DashboardShell
       title="Queue Management"
       subtitle="Open daily doctor queues, pause/resume walk-ins, and share QR join links."
+      actions={
+        canManageQueues && (
+          <Button
+            size="sm"
+            disabled={openTodaysQueues.length === 0}
+            onClick={() => {
+              setAddPatientQueue(null);
+              setAddPatientOpen(true);
+            }}
+            title={
+              openTodaysQueues.length === 0
+                ? "Open a doctor's queue first"
+                : "Manually add a patient to an open queue"
+            }
+          >
+            <UserPlus className="size-4" />
+            Add Patient
+          </Button>
+        )
+      }
     >
       <div className="space-y-6">
         {/* Doctor Cards for Today */}
@@ -116,7 +151,7 @@ export function QueuesPage() {
           <h2 className="text-base font-bold text-[#1e3f35]">
             Doctors &amp; Today&apos;s Queues ({today})
           </h2>
-          {doctors.length === 0 ? (
+          {visibleDoctors.length === 0 ? (
             <Card>
               <CardContent className="p-8 text-center text-sm text-muted-foreground">
                 No doctors found in this clinic yet.
@@ -124,7 +159,7 @@ export function QueuesPage() {
             </Card>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {doctors.map((doctor) => {
+              {visibleDoctors.map((doctor) => {
                 const queue = queueByDoctorId.get(doctor.id);
                 const tokens = queue ? (tokensByQueueId[queue.id] ?? []) : [];
                 return (
@@ -139,6 +174,10 @@ export function QueuesPage() {
                     onChangeStatus={(q, st) => void handleChangeStatus(q, st)}
                     onShowQr={setQrQueue}
                     onMonitorQueue={handleMonitorQueue}
+                    onAddPatient={(q) => {
+                      setAddPatientQueue(q);
+                      setAddPatientOpen(true);
+                    }}
                   />
                 );
               })}
@@ -168,7 +207,7 @@ export function QueuesPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ebf0ed]">
-                  {doctors.map((doctor) => {
+                  {visibleDoctors.map((doctor) => {
                     const queue = queueByDoctorId.get(doctor.id);
                     return (
                       <tr key={doctor.id} className="hover:bg-[#fafcfb]">
@@ -241,6 +280,18 @@ export function QueuesPage() {
                             )
                           ) : (
                             <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              {canManageQueues && queue.status === "open" && (
+                                <Button
+                                  size="sm"
+                                  onClick={() => {
+                                    setAddPatientQueue(queue);
+                                    setAddPatientOpen(true);
+                                  }}
+                                >
+                                  <UserPlus className="size-3.5" />
+                                  Add Patient
+                                </Button>
+                              )}
                               <Button
                                 size="sm"
                                 variant="secondary"
@@ -354,6 +405,16 @@ export function QueuesPage() {
         )}
       </div>
 
+      <AddTokenModal
+        open={addPatientOpen}
+        queueId={addPatientQueue?.id ?? null}
+        queues={todaysQueues}
+        doctorName={addPatientQueue?.doctorName}
+        onClose={() => {
+          setAddPatientOpen(false);
+          setAddPatientQueue(null);
+        }}
+      />
       <QrCodeDialog
         queue={qrQueue}
         clinicName={clinic?.name}

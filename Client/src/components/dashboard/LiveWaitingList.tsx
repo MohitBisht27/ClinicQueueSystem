@@ -23,6 +23,8 @@ interface LiveWaitingListProps {
   tokens: QueueTokenRecord[];
   isMutating: boolean;
   onAction: (tokenPublicId: string, action: TokenInterventionAction) => void;
+  emptyTitle?: string;
+  emptyDescription?: string;
 }
 
 const STATUS_LABELS: Record<TokenStatus, string> = {
@@ -38,17 +40,14 @@ export function LiveWaitingList({
   tokens,
   isMutating,
   onAction,
+  emptyTitle = "No tokens in this queue yet",
+  emptyDescription = "Patients can scan the queue QR code or staff can add a walk-in or priority token.",
 }: LiveWaitingListProps) {
   if (tokens.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-[#d6e2dc] bg-[#fafcfb] px-6 py-12 text-center">
-        <p className="text-sm font-medium text-[#1e3f35]">
-          No tokens in this queue yet
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Patients can scan the queue QR code or staff can add a walk-in or
-          priority token.
-        </p>
+        <p className="text-sm font-medium text-[#1e3f35]">{emptyTitle}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{emptyDescription}</p>
       </div>
     );
   }

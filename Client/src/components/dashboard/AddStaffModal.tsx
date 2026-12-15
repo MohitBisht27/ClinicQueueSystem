@@ -4,7 +4,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { ApiErrorBanner } from "@/components/auth/ApiErrorBanner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, PasswordInput } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
@@ -146,10 +146,10 @@ export function AddStaffModal({ open, onClose }: AddStaffModalProps) {
 
         <div className="space-y-1.5">
           <Label htmlFor="staff-password">Temporary Password</Label>
-          <Input
+          <PasswordInput
             id="staff-password"
-            type="password"
             placeholder="Min 12 chars with upper, lower, number, symbol"
+            autoComplete="new-password"
             {...form.register("password")}
           />
           {form.formState.errors.password && (

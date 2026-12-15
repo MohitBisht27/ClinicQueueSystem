@@ -15,10 +15,12 @@ import {
 import { useAppDispatch } from "@/store/hooks";
 import { issueStaffToken } from "@/store/slices/dashboardSlice";
 import type { ApiErrorPayload } from "@/types/auth.types";
+import type { QueueListItem } from "@/types/dashboard.types";
 
 interface AddTokenModalProps {
   open: boolean;
   queueId: number | null;
+  queues?: QueueListItem[];
   doctorName?: string;
   onClose: () => void;
 }
@@ -26,11 +28,17 @@ interface AddTokenModalProps {
 export function AddTokenModal({
   open,
   queueId,
+  queues = [],
   doctorName,
   onClose,
 }: AddTokenModalProps) {
   const dispatch = useAppDispatch();
   const [apiError, setApiError] = useState<ApiErrorPayload | null>(null);
+
+  const openQueues = queues.filter((q) => q.status === "open");
+  const [selectedQueueId, setSelectedQueueId] = useState<number | null>(
+    queueId,
+  );
 
   const form = useForm<CreateStaffTokenFormValues>({
     resolver: zodResolver(createStaffTokenFormSchema),
@@ -43,7 +51,11 @@ export function AddTokenModal({
   });
 
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      const initialId = queueId ?? openQueues[0]?.id ?? null;
+      setSelectedQueueId(initialId);
+      setApiError(null);
+    } else {
       form.reset({
         patientName: "",
         patientPhone: "",
@@ -52,16 +64,24 @@ export function AddTokenModal({
       });
       setApiError(null);
     }
-  }, [open, form]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, queueId, form]);
+
+  const activeQueueId = queueId ?? selectedQueueId;
+  const activeQueue = queues.find((q) => q.id === activeQueueId);
+  const resolvedDoctorName = doctorName ?? activeQueue?.doctorName;
+  const showQueuePicker = queueId === null && openQueues.length > 0;
 
   const onSubmit = async (values: CreateStaffTokenFormValues) => {
-    if (queueId === null) return;
+    if (activeQueueId === null) return;
     setApiError(null);
     const result = await dispatch(
-      issueStaffToken({ queueId, payload: values }),
+      issueStaffToken({ queueId: activeQueueId, payload: values }),
     );
     if (issueStaffToken.fulfilled.match(result)) {
-      toast.success(`Issued token #${result.payload.token.tokenNumber}`);
+      toast.success(
+        `Added ${result.payload.token.patientName} as token #${result.payload.token.tokenNumber}`,
+      );
       onClose();
     } else if (result.payload) {
       setApiError(result.payload);
@@ -70,13 +90,13 @@ export function AddTokenModal({
 
   return (
     <Modal
-      open={open && queueId !== null}
+      open={open && (queueId !== null || openQueues.length > 0)}
       onClose={onClose}
-      title="Issue Patient Token"
+      title="Add Patient (Manual)"
       description={
-        doctorName
-          ? `Add a walk-in, appointment, or priority token for ${doctorName}.`
-          : "Add a token to the selected queue."
+        resolvedDoctorName
+          ? `Issue a manual walk-in, appointment, or priority token for ${resolvedDoctorName}.`
+          : "Select an open doctor queue and enter patient details."
       }
     >
       <form
@@ -84,6 +104,23 @@ export function AddTokenModal({
         className="space-y-4"
       >
         <ApiErrorBanner error={apiError} />
+
+        {showQueuePicker && (
+          <div className="space-y-1.5">
+            <Label htmlFor="token-queue-select">Doctor Queue</Label>
+            <Select
+              id="token-queue-select"
+              value={activeQueueId ?? ""}
+              onChange={(e) => setSelectedQueueId(Number(e.target.value))}
+            >
+              {openQueues.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.doctorName} ({q.specialization}) — {q.queueDate}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
 
         <div className="space-y-1.5">
           <Label htmlFor="token-patient-name">Patient Name</Label>
@@ -138,8 +175,11 @@ export function AddTokenModal({
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting ? "Issuing..." : "Issue Token"}
+          <Button
+            type="submit"
+            disabled={form.formState.isSubmitting || activeQueueId === null}
+          >
+            {form.formState.isSubmitting ? "Adding..." : "Add Patient"}
           </Button>
         </div>
       </form>

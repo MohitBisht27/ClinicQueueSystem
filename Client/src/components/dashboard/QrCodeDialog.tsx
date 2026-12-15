@@ -82,17 +82,12 @@ export function QrCodeDialog({ queue, clinicName, onClose }: QrCodeDialogProps) 
             <Printer className="size-4" />
             Print
           </Button>
-          <a
-            href={joinUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="w-full"
-          >
-            <Button type="button" variant="ghost" className="w-full">
+          <Button asChild type="button" variant="ghost" className="w-full">
+            <a href={joinUrl} target="_blank" rel="noreferrer">
               <ExternalLink className="size-4" />
               Open Patient Join Page
-            </Button>
-          </a>
+            </a>
+          </Button>
         </div>
       </div>
     </Modal>

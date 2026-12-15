@@ -96,10 +96,13 @@ export function DashboardShell({
 
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { user, status } = useAppSelector((state) => state.auth);
-  const { clinic, isLoadingOverview, lastSyncedAt } = useAppSelector(
-    (state) => state.dashboard,
+  const user = useAppSelector((state) => state.auth.user);
+  const status = useAppSelector((state) => state.auth.status);
+  const clinic = useAppSelector((state) => state.dashboard.clinic);
+  const isLoadingOverview = useAppSelector(
+    (state) => state.dashboard.isLoadingOverview,
   );
+  const lastSyncedAt = useAppSelector((state) => state.dashboard.lastSyncedAt);
 
   const visibleNav = NAV_ITEMS.filter(
     (item) => !item.adminOnly || user?.role === "admin",
@@ -124,7 +127,7 @@ export function DashboardShell({
   };
 
   const handleRefresh = () => {
-    void dispatch(fetchDashboardOverview());
+    void dispatch(fetchDashboardOverview({ force: true }));
   };
 
   const renderSidebarContent = (collapsed: boolean, isMobile = false) => (

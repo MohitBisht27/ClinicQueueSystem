@@ -26,7 +26,8 @@ type StaffRow = (PublicUser | DoctorDirectoryEntry) & {
 
 export function StaffPage() {
   const dispatch = useAppDispatch();
-  const { directory, isMutating } = useAppSelector((state) => state.dashboard);
+  const directory = useAppSelector((state) => state.dashboard.directory);
+  const isMutating = useAppSelector((state) => state.dashboard.isMutating);
 
   const [tab, setTab] = useState<StaffFilterTab>("all");
   const [search, setSearch] = useState("");
