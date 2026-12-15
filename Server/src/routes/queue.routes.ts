@@ -61,21 +61,21 @@ router.patch(
 router.post(
   "/:id/next",
   requireAuth,
-  requireRole("admin", "doctor", "receptionist"),
+  requireRole("admin", "doctor"),
   validateParams(queueIdParamsSchema),
   callNextTokenController,
 );
 router.patch(
   "/:id/tokens/:tokenPublicId/skip",
   requireAuth,
-  requireRole("admin", "doctor", "receptionist"),
+  requireRole("admin", "doctor"),
   validateParams(queueTokenPublicIdParamsSchema),
   skipQueueTokenController,
 );
 router.patch(
   "/:id/tokens/:tokenPublicId/complete",
   requireAuth,
-  requireRole("admin", "doctor", "receptionist"),
+  requireRole("admin", "doctor"),
   validateParams(queueTokenPublicIdParamsSchema),
   completeQueueTokenController,
 );
@@ -89,14 +89,14 @@ router.patch(
 router.patch(
   "/:id/tokens/:tokenPublicId/no-show",
   requireAuth,
-  requireRole("admin", "doctor", "receptionist"),
+  requireRole("admin", "doctor"),
   validateParams(queueTokenPublicIdParamsSchema),
   markQueueTokenNoShowController,
 );
 router.patch(
   "/:id/tokens/:tokenPublicId/notified",
   requireAuth,
-  requireRole("admin", "doctor", "receptionist"),
+  requireRole("admin", "doctor"),
   validateParams(queueTokenPublicIdParamsSchema),
   markQueueTokenNotifiedController,
 );

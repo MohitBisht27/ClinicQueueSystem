@@ -80,8 +80,23 @@ const createQueue = async (clinicId: number, input: CreateQueueInput) => {
   }
 };
 
-const listQueues = async (clinicId: number) =>
-  db
+const listQueues = async (actor: AuthUser) => {
+  const conditions = [eq(queues.clinicId, actor.clinicId)];
+
+  if (actor.role === "doctor") {
+    const doctorIds = db
+      .select({ id: doctors.id })
+      .from(doctors)
+      .where(
+        and(
+          eq(doctors.userId, actor.userId),
+          eq(doctors.clinicId, actor.clinicId),
+        ),
+      );
+    conditions.push(inArray(queues.doctorId, doctorIds));
+  }
+
+  return db
     .select({
       id: queues.id,
       publicId: queues.publicId,
@@ -95,10 +110,11 @@ const listQueues = async (clinicId: number) =>
     .from(queues)
     .innerJoin(
       doctors,
-      and(eq(doctors.id, queues.doctorId), eq(doctors.clinicId, clinicId)),
+      and(eq(doctors.id, queues.doctorId), eq(doctors.clinicId, actor.clinicId)),
     )
-    .where(eq(queues.clinicId, clinicId))
+    .where(and(...conditions))
     .orderBy(desc(queues.queueDate), asc(queues.id));
+};
 
 const createQueueToken = async (
   clinicId: number,

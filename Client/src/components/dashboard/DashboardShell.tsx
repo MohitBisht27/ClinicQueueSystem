@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logoutUser } from "@/store/slices/authSlice";
 import { fetchDashboardOverview } from "@/store/slices/dashboardSlice";
+import type { UserRole } from "@/types/auth.types";
 
 interface DashboardShellProps {
   title: string;
@@ -34,50 +35,59 @@ interface DashboardShellProps {
 
 const SIDEBAR_STORAGE_KEY = "q92_sidebar_collapsed";
 
-const NAV_ITEMS = [
+const NAV_ITEMS: ReadonlyArray<{
+  to: string;
+  label: string;
+  doctorLabel?: string;
+  icon: typeof LayoutDashboard;
+  roles: readonly UserRole[];
+  soon: boolean;
+}> = [
   {
     to: "/",
     label: "Overview",
+    doctorLabel: "My Overview",
     icon: LayoutDashboard,
-    adminOnly: false,
+    roles: ["admin", "receptionist", "doctor"],
     soon: false,
   },
   {
     to: "/queues",
     label: "Queues",
     icon: CalendarClock,
-    adminOnly: false,
+    roles: ["admin", "receptionist"],
     soon: false,
   },
   {
     to: "/monitor",
     label: "Live Monitor",
+    doctorLabel: "My Queue",
     icon: Activity,
-    adminOnly: false,
+    roles: ["admin", "receptionist", "doctor"],
     soon: false,
   },
   {
     to: "/staff",
     label: "Staff",
     icon: Users,
-    adminOnly: true,
+    roles: ["admin"],
     soon: false,
   },
   {
     to: "/analytics",
     label: "Analytics",
     icon: BarChart3,
-    adminOnly: true,
+    roles: ["admin"],
     soon: true,
   },
   {
     to: "/settings",
     label: "Settings",
     icon: Settings,
-    adminOnly: false,
+    roles: ["admin", "receptionist", "doctor"],
     soon: false,
   },
-] as const;
+];
 
 export function DashboardShell({
   title,
@@ -104,9 +114,16 @@ export function DashboardShell({
   );
   const lastSyncedAt = useAppSelector((state) => state.dashboard.lastSyncedAt);
 
-  const visibleNav = NAV_ITEMS.filter(
-    (item) => !item.adminOnly || user?.role === "admin",
+  const visibleNav = NAV_ITEMS.filter((item) =>
+    user ? item.roles.includes(user.role) : false,
   );
+
+  const portalLabel =
+    user?.role === "doctor"
+      ? "Doctor Portal"
+      : user?.role === "receptionist"
+        ? "Front Desk Portal"
+        : "Admin Portal";
 
   const toggleSidebar = () => {
     setSidebarCollapsed((prev) => {
@@ -160,7 +177,7 @@ export function DashboardShell({
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold text-[#1e3f35]">Q92</p>
                 <p className="truncate text-[11px] text-muted-foreground">
-                  {clinic?.name ?? "Admin & Desk Portal"}
+                  {clinic?.name ?? portalLabel}
                 </p>
               </div>
             )}
@@ -199,13 +216,17 @@ export function DashboardShell({
         <nav className="space-y-1" aria-label="Dashboard navigation">
           {visibleNav.map((item) => {
             const Icon = item.icon;
+            const navLabel =
+              user?.role === "doctor" && item.doctorLabel
+                ? item.doctorLabel
+                : item.label;
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.to === "/"}
-                title={item.label}
-                aria-label={item.label}
+                title={navLabel}
+                aria-label={navLabel}
                 onClick={() => setMobileMenuOpen(false)}
                 className={({ isActive }) =>
                   cn(
@@ -226,7 +247,7 @@ export function DashboardShell({
                   )}
                 >
                   <Icon className="size-4 shrink-0" />
-                  {!collapsed && <span>{item.label}</span>}
+                  {!collapsed && <span>{navLabel}</span>}
                 </span>
                 {!collapsed && item.soon && (
                   <span className="rounded-full bg-[#eef2f0] px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">

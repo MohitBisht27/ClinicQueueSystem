@@ -85,6 +85,18 @@ export function LiveMonitorPage() {
   const calledToken = activeTokens.find((t) => t.status === "called");
   const canIssueTokens =
     user?.role === "admin" || user?.role === "receptionist";
+  const canOperateConsultation =
+    user?.role === "doctor" || user?.role === "admin";
+  const pageTitle = isDoctor
+    ? "My Consultation Queue"
+    : user?.role === "receptionist"
+      ? "Reception Queue Desk"
+      : "Live Queue Monitor";
+  const pageSubtitle = isDoctor
+    ? "Call the next patient, mark notifications, and complete consultations."
+    : user?.role === "receptionist"
+      ? "Register walk-in or appointment patients and manage the waiting room."
+      : "Inspect tokens in call order (priority first) and intervene when needed.";
 
   const handleCallNext = async () => {
     if (!activeQueue) return;
@@ -126,8 +138,8 @@ export function LiveMonitorPage() {
 
   return (
     <DashboardShell
-      title="Live Queue Monitor"
-      subtitle="Inspect tokens in call order (priority first) and intervene when needed."
+      title={pageTitle}
+      subtitle={pageSubtitle}
       actions={
         activeQueue && (
           <div className="flex flex-wrap items-center gap-2">
@@ -155,19 +167,21 @@ export function LiveMonitorPage() {
                 Add Patient
               </Button>
             )}
-            <Button
-              size="sm"
-              onClick={() => void handleCallNext()}
-              disabled={
-                isMutating ||
-                activeQueue.status !== "open" ||
-                Boolean(calledToken) ||
-                waitingCount === 0
-              }
-            >
-              <Megaphone className="size-4" />
-              Call Next
-            </Button>
+            {canOperateConsultation && (
+              <Button
+                size="sm"
+                onClick={() => void handleCallNext()}
+                disabled={
+                  isMutating ||
+                  activeQueue.status !== "open" ||
+                  Boolean(calledToken) ||
+                  waitingCount === 0
+                }
+              >
+                <Megaphone className="size-4" />
+                Call Next
+              </Button>
+            )}
           </div>
         )
       }
@@ -175,8 +189,9 @@ export function LiveMonitorPage() {
       {accessibleQueues.length === 0 ? (
         <Card>
           <CardContent className="p-10 text-center text-sm text-muted-foreground">
-            No queues available yet. Open today&apos;s queue for a doctor from
-            the Queues tab first.
+            {isDoctor
+              ? "No queue has been opened for you yet. Ask reception or your clinic admin to open today's queue."
+              : "No queues available yet. Open today's queue for a doctor from the Queues tab first."}
           </CardContent>
         </Card>
       ) : (
@@ -203,23 +218,32 @@ export function LiveMonitorPage() {
               </div>
 
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-                <div className="w-full sm:w-72">
-                  <Select
-                    aria-label="Select queue to monitor"
-                    value={activeQueueId ?? ""}
-                    onChange={(e) =>
-                      dispatch(setSelectedQueueId(Number(e.target.value)))
-                    }
-                  >
-                    {accessibleQueues.map((q) => (
-                      <option key={q.id} value={q.id}>
-                        {q.doctorName} ({q.specialization}) — {q.queueDate} [
-                        {q.status}]
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                {activeQueue && (
+                {isDoctor && accessibleQueues.length <= 1 ? (
+                  activeQueue && (
+                    <div className="rounded-xl border border-[#dce7e2] bg-[#f7faf9] px-3.5 py-2 text-xs font-medium text-[#1e3f35]">
+                      {activeQueue.doctorName} ({activeQueue.specialization}) ·{" "}
+                      {activeQueue.queueDate}
+                    </div>
+                  )
+                ) : (
+                  <div className="w-full sm:w-72">
+                    <Select
+                      aria-label="Select queue to monitor"
+                      value={activeQueueId ?? ""}
+                      onChange={(e) =>
+                        dispatch(setSelectedQueueId(Number(e.target.value)))
+                      }
+                    >
+                      {accessibleQueues.map((q) => (
+                        <option key={q.id} value={q.id}>
+                          {q.doctorName} ({q.specialization}) — {q.queueDate} [
+                          {q.status}]
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                )}
+                {activeQueue && canOperateConsultation && (
                   <Button
                     size="sm"
                     onClick={() => void handleCallNext()}
@@ -256,26 +280,32 @@ export function LiveMonitorPage() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    void handleTokenAction(calledToken.publicId, "notified")
-                  }
-                  disabled={isMutating || Boolean(calledToken.notifiedAt)}
-                >
-                  <BellRing className="size-3.5" />
-                  {calledToken.notifiedAt ? "Notified" : "Mark Notified"}
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    void handleTokenAction(calledToken.publicId, "complete")
-                  }
-                  disabled={isMutating}
-                >
-                  Complete
-                </Button>
+                {canOperateConsultation ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void handleTokenAction(calledToken.publicId, "notified")
+                      }
+                      disabled={isMutating || Boolean(calledToken.notifiedAt)}
+                    >
+                      <BellRing className="size-3.5" />
+                      {calledToken.notifiedAt ? "Notified" : "Mark Notified"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        void handleTokenAction(calledToken.publicId, "complete")
+                      }
+                      disabled={isMutating}
+                    >
+                      Complete
+                    </Button>
+                  </>
+                ) : (
+                  <Badge variant="called">In consultation with doctor</Badge>
+                )}
               </div>
             </div>
           )}
@@ -284,16 +314,22 @@ export function LiveMonitorPage() {
           <LiveWaitingList
             tokens={activeTokens}
             isMutating={isMutating}
+            canOperateConsultation={canOperateConsultation}
+            canCancelTokens={canIssueTokens}
             onAction={(pubId, action) => void handleTokenAction(pubId, action)}
             emptyTitle={
               closedTokens.length > 0
                 ? "No active patients remaining in the queue"
-                : undefined
+                : isDoctor
+                  ? "No patients waiting yet"
+                  : undefined
             }
             emptyDescription={
               closedTokens.length > 0
                 ? "All queued patients have been completed or closed. View them in Completed & closed below."
-                : undefined
+                : isDoctor
+                  ? "Patients checked in by reception or via queue QR will appear here."
+                  : undefined
             }
           />
 
@@ -321,6 +357,8 @@ export function LiveMonitorPage() {
                 <LiveWaitingList
                   tokens={closedTokens}
                   isMutating={isMutating}
+                  canOperateConsultation={false}
+                  canCancelTokens={false}
                   onAction={(pubId, action) =>
                     void handleTokenAction(pubId, action)
                   }

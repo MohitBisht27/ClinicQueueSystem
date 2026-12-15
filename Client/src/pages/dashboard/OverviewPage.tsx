@@ -3,6 +3,8 @@ import {
   Activity,
   AlertTriangle,
   CalendarPlus,
+  CheckCircle2,
+  Clock,
   PauseCircle,
   Stethoscope,
   UserPlus,
@@ -52,6 +54,7 @@ export function OverviewPage() {
   const canManageQueues =
     user?.role === "admin" || user?.role === "receptionist";
   const isAdmin = user?.role === "admin";
+  const isReceptionist = user?.role === "receptionist";
   const isDoctor = user?.role === "doctor";
   const today = getTodayClinicDate();
 
@@ -74,6 +77,28 @@ export function OverviewPage() {
     const tokens = tokensByQueueId[q.id] ?? [];
     return sum + tokens.filter((t) => t.status === "waiting").length;
   }, 0);
+  const totalDoneToday = todaysQueues.reduce((sum, q) => {
+    const tokens = tokensByQueueId[q.id] ?? [];
+    return sum + tokens.filter((t) => t.status === "done").length;
+  }, 0);
+
+  const ownDoctor = visibleDoctors[0];
+  const ownQueue = ownDoctor ? queueByDoctorId.get(ownDoctor.id) : undefined;
+  const ownTokens = ownQueue ? (tokensByQueueId[ownQueue.id] ?? []) : [];
+  const ownCalledToken = ownTokens.find((t) => t.status === "called");
+  const ownWaitingCount = ownTokens.filter((t) => t.status === "waiting").length;
+  const ownDoneCount = ownTokens.filter((t) => t.status === "done").length;
+
+  const pageTitle = isDoctor
+    ? "Doctor Dashboard"
+    : isReceptionist
+      ? "Front Desk Overview"
+      : "Clinic Overview";
+  const pageSubtitle = isDoctor
+    ? `Your consultation queue · ${today}`
+    : isReceptionist
+      ? `Daily patient intake & queue desk · ${today}`
+      : `Daily operational snapshot · ${today}`;
 
   const handleOpenQueue = async (doctorId: number) => {
     const result = await dispatch(openDoctorQueue(doctorId));
@@ -124,11 +149,11 @@ export function OverviewPage() {
 
   return (
     <DashboardShell
-      title="Clinic Overview"
-      subtitle={`Daily operational snapshot · ${today}`}
+      title={pageTitle}
+      subtitle={pageSubtitle}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          {canManageQueues && (
+          {isReceptionist && (
             <Button
               size="sm"
               variant="secondary"
@@ -155,7 +180,7 @@ export function OverviewPage() {
           )}
           <Button size="sm" onClick={() => navigate("/monitor")}>
             <Activity className="size-4" />
-            Reception Monitor
+            {isDoctor ? "Open My Queue" : "Live Monitor"}
           </Button>
         </div>
       }
@@ -176,14 +201,27 @@ export function OverviewPage() {
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#b4690e]" />
                   <div>
-                    <span className="font-semibold">
-                      {doctorsWithoutQueue.length} doctor
-                      {doctorsWithoutQueue.length > 1 ? "s have" : " has"} no
-                      queue opened today:
-                    </span>{" "}
-                    <span>
-                      {doctorsWithoutQueue.map((d) => d.name).join(", ")}
-                    </span>
+                    {isDoctor ? (
+                      <>
+                        <span className="font-semibold">
+                          Your queue has not been opened today yet.
+                        </span>{" "}
+                        <span>
+                          Please ask reception or your clinic admin to open it.
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-semibold">
+                          {doctorsWithoutQueue.length} doctor
+                          {doctorsWithoutQueue.length > 1 ? "s have" : " has"}{" "}
+                          no queue opened today:
+                        </span>{" "}
+                        <span>
+                          {doctorsWithoutQueue.map((d) => d.name).join(", ")}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
                 {canManageQueues && (
@@ -205,127 +243,160 @@ export function OverviewPage() {
                 <div className="flex items-start gap-2.5">
                   <PauseCircle className="mt-0.5 size-4 shrink-0 text-[#b02a37]" />
                   <div>
-                    <span className="font-semibold">
-                      {pausedQueues.length} queue
-                      {pausedQueues.length > 1 ? "s are" : " is"} currently
-                      paused:
-                    </span>{" "}
-                    <span>
-                      {pausedQueues.map((q) => q.doctorName).join(", ")}
-                    </span>
+                    {isDoctor ? (
+                      <span className="font-semibold">
+                        Your queue is currently paused by reception.
+                      </span>
+                    ) : (
+                      <>
+                        <span className="font-semibold">
+                          {pausedQueues.length} queue
+                          {pausedQueues.length > 1 ? "s are" : " is"} currently
+                          paused:
+                        </span>{" "}
+                        <span>
+                          {pausedQueues.map((q) => q.doctorName).join(", ")}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="shrink-0 border-[#f1aeb5] bg-white hover:bg-[#fff8f8]"
-                  onClick={() => navigate("/queues")}
-                >
-                  Manage Queues
-                </Button>
+                {canManageQueues && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0 border-[#f1aeb5] bg-white hover:bg-[#fff8f8]"
+                    onClick={() => navigate("/queues")}
+                  >
+                    Manage Queues
+                  </Button>
+                )}
               </div>
             )}
           </section>
         )}
 
-        {/* Staff & Queue KPI Strip (counts only, zero PII) */}
-        <section
-          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-          aria-label="Clinic summary metrics"
-        >
-          <StatCard
-            label="Doctors"
-            value={directory?.counts.doctors ?? doctors.length}
-            helper={`${todaysQueues.length} queue${todaysQueues.length === 1 ? "" : "s"} opened today`}
-            icon={Stethoscope}
-            toneClass="bg-[#e5f5ed] text-[#1f5e48]"
-          />
-          <StatCard
-            label="Receptionists"
-            value={directory?.counts.receptionists ?? "—"}
-            helper={isAdmin ? "Front desk staff" : "Admin view only"}
-            icon={Users}
-            toneClass="bg-[#dff3fb] text-[#1c5e7a]"
-          />
-          <StatCard
-            label="Admins"
-            value={directory?.counts.admins ?? "—"}
-            helper="Clinic administrators"
-            icon={UserPlus}
-            toneClass="bg-[#e6e4fb] text-[#4a3e94]"
-          />
-          <StatCard
-            label="Waiting Now"
-            value={totalWaitingToday}
-            helper="Across today's active queues"
-            icon={Activity}
-            toneClass="bg-[#fce8dc] text-[#8a4320]"
-          />
-        </section>
-
-        {/* Quick Shortcuts */}
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#dce7e2] bg-white px-5 py-4">
-          <div>
-            <h2 className="text-sm font-semibold text-[#1e3f35]">
-              Quick Shortcuts
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Jump straight to opening a queue, onboarding staff, or live
-              patient flow.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {canManageQueues && (
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={openTodaysQueues.length === 0}
-                onClick={() => {
-                  setAddPatientQueue(null);
-                  setAddPatientOpen(true);
-                }}
-              >
-                <UserPlus className="size-4" />
-                Add Patient
-              </Button>
-            )}
-            {canManageQueues && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => navigate("/queues")}
-              >
-                <CalendarPlus className="size-4" />
-                Open a Queue
-              </Button>
-            )}
-            {isAdmin && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setAddStaffOpen(true)}
-              >
-                <UserPlus className="size-4" />
-                Add Staff
-              </Button>
-            )}
-            <Button size="sm" onClick={() => navigate("/monitor")}>
-              <Activity className="size-4" />
-              Go to Live Monitor
-            </Button>
-          </div>
-        </section>
+        {/* Role-specific KPI Strip (counts only, zero PII) */}
+        {isDoctor ? (
+          <section
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            aria-label="Doctor queue metrics"
+          >
+            <StatCard
+              label="Queue Status"
+              value={
+                ownQueue
+                  ? ownQueue.status.charAt(0).toUpperCase() +
+                    ownQueue.status.slice(1)
+                  : "Not Opened"
+              }
+              helper={ownDoctor ? ownDoctor.specialization : "Your room"}
+              icon={Stethoscope}
+              toneClass="bg-[#e5f5ed] text-[#1f5e48]"
+            />
+            <StatCard
+              label="Now Serving"
+              value={ownCalledToken ? `#${ownCalledToken.tokenNumber}` : "—"}
+              helper="Current active token"
+              icon={Activity}
+              toneClass="bg-[#dff3fb] text-[#1c5e7a]"
+            />
+            <StatCard
+              label="Waiting For You"
+              value={ownWaitingCount}
+              helper="Patients in waiting room"
+              icon={Clock}
+              toneClass="bg-[#fce8dc] text-[#8a4320]"
+            />
+            <StatCard
+              label="Completed Today"
+              value={ownDoneCount}
+              helper="Finished consultations"
+              icon={CheckCircle2}
+              toneClass="bg-[#e6e4fb] text-[#4a3e94]"
+            />
+          </section>
+        ) : isReceptionist ? (
+          <section
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            aria-label="Front desk metrics"
+          >
+            <StatCard
+              label="Doctors"
+              value={doctors.length}
+              helper="Registered in clinic"
+              icon={Stethoscope}
+              toneClass="bg-[#e5f5ed] text-[#1f5e48]"
+            />
+            <StatCard
+              label="Queues Open"
+              value={openTodaysQueues.length}
+              helper={`${todaysQueues.length} opened today`}
+              icon={CalendarPlus}
+              toneClass="bg-[#dff3fb] text-[#1c5e7a]"
+            />
+            <StatCard
+              label="Waiting Now"
+              value={totalWaitingToday}
+              helper="Across today's active queues"
+              icon={Clock}
+              toneClass="bg-[#fce8dc] text-[#8a4320]"
+            />
+            <StatCard
+              label="Completed Today"
+              value={totalDoneToday}
+              helper="Visits finished today"
+              icon={CheckCircle2}
+              toneClass="bg-[#e6e4fb] text-[#4a3e94]"
+            />
+          </section>
+        ) : (
+          <section
+            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            aria-label="Clinic summary metrics"
+          >
+            <StatCard
+              label="Doctors"
+              value={directory?.counts.doctors ?? doctors.length}
+              helper={`${todaysQueues.length} queue${todaysQueues.length === 1 ? "" : "s"} opened today`}
+              icon={Stethoscope}
+              toneClass="bg-[#e5f5ed] text-[#1f5e48]"
+            />
+            <StatCard
+              label="Receptionists"
+              value={directory?.counts.receptionists ?? "—"}
+              helper="Front desk staff"
+              icon={Users}
+              toneClass="bg-[#dff3fb] text-[#1c5e7a]"
+            />
+            <StatCard
+              label="Admins"
+              value={directory?.counts.admins ?? "—"}
+              helper="Clinic administrators"
+              icon={UserPlus}
+              toneClass="bg-[#e6e4fb] text-[#4a3e94]"
+            />
+            <StatCard
+              label="Waiting Now"
+              value={totalWaitingToday}
+              helper="Across today's active queues"
+              icon={Activity}
+              toneClass="bg-[#fce8dc] text-[#8a4320]"
+            />
+          </section>
+        )}
 
         {/* Today's Doctor Queues Grid */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-[#1e3f35]">
-                Today&apos;s Doctor Queues
+                {isDoctor ? "My Today's Queue" : "Today's Doctor Queues"}
               </h2>
               <p className="text-xs text-muted-foreground">
-                One card per registered doctor with current status, serving
-                token, and waiting count.
+                {isDoctor
+                  ? "Your current consultation queue status and quick access."
+                  : "One card per registered doctor with current status, serving token, and waiting count."}
               </p>
             </div>
           </div>

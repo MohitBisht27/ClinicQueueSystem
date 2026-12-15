@@ -8,6 +8,7 @@ import {
 } from "react-router-dom";
 import {
   AdminOnlyRoute,
+  DeskOrAdminRoute,
   ProtectedRoute,
   PublicOnlyRoute,
 } from "@/components/auth/RouteGuards";
@@ -51,9 +52,12 @@ function AppRoutes() {
 
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<OverviewPage />} />
-        <Route path="/queues" element={<QueuesPage />} />
         <Route path="/monitor" element={<LiveMonitorPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+
+        <Route element={<DeskOrAdminRoute />}>
+          <Route path="/queues" element={<QueuesPage />} />
+        </Route>
 
         <Route element={<AdminOnlyRoute />}>
           <Route path="/staff" element={<StaffPage />} />

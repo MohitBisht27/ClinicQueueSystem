@@ -58,7 +58,7 @@ const createQueueTokenController: RequestHandler<
 });
 
 const listQueuesController: RequestHandler = asyncHandler(async (req, res) => {
-  const queues = await listQueues(getClinicId(req));
+  const queues = await listQueues(getAuthUser(req));
   res.status(200).json(new ApiResponse(200, { queues }, "Queues retrieved"));
 });
 

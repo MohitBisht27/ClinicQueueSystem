@@ -22,6 +22,8 @@ type TokenInterventionAction =
 interface LiveWaitingListProps {
   tokens: QueueTokenRecord[];
   isMutating: boolean;
+  canOperateConsultation: boolean;
+  canCancelTokens?: boolean;
   onAction: (tokenPublicId: string, action: TokenInterventionAction) => void;
   emptyTitle?: string;
   emptyDescription?: string;
@@ -39,9 +41,11 @@ const STATUS_LABELS: Record<TokenStatus, string> = {
 export function LiveWaitingList({
   tokens,
   isMutating,
+  canOperateConsultation,
+  canCancelTokens = false,
   onAction,
   emptyTitle = "No tokens in this queue yet",
-  emptyDescription = "Patients can scan the queue QR code or staff can add a walk-in or priority token.",
+  emptyDescription = "Patients can scan the queue QR code or reception can add a walk-in or appointment token.",
 }: LiveWaitingListProps) {
   if (tokens.length === 0) {
     return (
@@ -119,7 +123,7 @@ export function LiveWaitingList({
               )}
 
               <div className="flex flex-wrap items-center gap-1.5">
-                {isCalled && (
+                {isCalled && canOperateConsultation && (
                   <>
                     <Button
                       size="sm"
@@ -161,7 +165,7 @@ export function LiveWaitingList({
                   </>
                 )}
 
-                {isActive && (
+                {isActive && canCancelTokens && (
                   <Button
                     size="sm"
                     variant="ghost"

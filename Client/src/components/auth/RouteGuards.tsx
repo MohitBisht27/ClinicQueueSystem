@@ -39,6 +39,24 @@ export function AdminOnlyRoute() {
   return <Outlet />;
 }
 
+export function DeskOrAdminRoute() {
+  const { user, isBootstrapping } = useAppSelector((state) => state.auth);
+
+  if (isBootstrapping) {
+    return <AuthBootstrapLoader />;
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (user.role === "doctor") {
+    return <Navigate to="/monitor" replace />;
+  }
+
+  return <Outlet />;
+}
+
 export function PublicOnlyRoute() {
   const { token, user, isBootstrapping } = useAppSelector((state) => state.auth);
 
