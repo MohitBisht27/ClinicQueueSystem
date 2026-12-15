@@ -17,8 +17,11 @@ export const registerUnauthorizedHandler = (
   handleUnauthorized = handler;
 };
 
+const rawApiUrl = import.meta.env.VITE_API_URL?.trim();
+const apiBaseUrl = rawApiUrl ? rawApiUrl.replace(/\/+$/, "") : "/api";
+
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "/api",
+  baseURL: apiBaseUrl,
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",

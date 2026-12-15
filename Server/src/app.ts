@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import { pool } from "./config/db.js";
 import { env } from "./config/env.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
 import { apiRateLimiter } from "./middleware/rateLimit.middleware.js";
@@ -20,10 +21,29 @@ app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ extended: false, limit: "100kb" }));
 
-app.get("/health", (_req, res) => {
-  res
-    .status(200)
-    .json(new ApiResponse(200, { status: "ok" }, "Service is healthy"));
+app.get("/health", async (_req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res
+      .status(200)
+      .json(
+        new ApiResponse(
+          200,
+          { status: "ok", database: "connected" },
+          "Service is healthy",
+        ),
+      );
+  } catch {
+    res
+      .status(503)
+      .json(
+        new ApiResponse(
+          503,
+          { status: "degraded", database: "disconnected" },
+          "Service unavailable",
+        ),
+      );
+  }
 });
 
 app.use("/api", apiRateLimiter);

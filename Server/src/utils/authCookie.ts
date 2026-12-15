@@ -6,7 +6,7 @@ const AUTH_COOKIE_NAME = "clinic_queue_token";
 const getAuthCookieOptions = (): CookieOptions => ({
   httpOnly: true,
   secure: env.NODE_ENV === "production",
-  sameSite: "lax",
+  sameSite: env.COOKIE_SAME_SITE,
   path: "/",
 });
 

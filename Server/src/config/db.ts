@@ -7,6 +7,7 @@ const { Pool } = pg;
 
 const pool = new Pool({
   connectionString: env.DATABASE_URL,
+  ssl: env.DB_SSL === "true" ? { rejectUnauthorized: false } : undefined,
   connectionTimeoutMillis: 5000,
   idleTimeoutMillis: 30000,
   statement_timeout: 15000,

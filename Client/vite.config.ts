@@ -8,6 +8,28 @@ export default defineConfig({
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (id.includes("/lucide-react/")) {
+            return "vendor-icons";
+          }
+          if (id.includes("/qrcode.react/")) {
+            return "vendor-qr";
+          }
+          if (id.includes("/zod/")) {
+            return "vendor-zod";
+          }
+          if (id.includes("/axios/")) {
+            return "vendor-http";
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       "/api": {

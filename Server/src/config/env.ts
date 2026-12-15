@@ -53,7 +53,16 @@ const envSchema = z.object({
         !url.hash
       );
     }, "must be an HTTP(S) origin without a path"),
-});
+  DB_SSL: z.enum(["true", "false"]).optional(),
+  COOKIE_SAME_SITE: z.enum(["lax", "strict", "none"]).default("lax"),
+}).refine(
+  (data) =>
+    data.COOKIE_SAME_SITE !== "none" || data.NODE_ENV === "production",
+  {
+    message: "requires NODE_ENV=production when set to none",
+    path: ["COOKIE_SAME_SITE"],
+  },
+);
 
 const result = envSchema.safeParse(process.env);
 
