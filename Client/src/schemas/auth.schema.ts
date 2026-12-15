@@ -4,7 +4,7 @@ import type { LoginPayload, RegisterPayload } from "@/types/auth.types";
 const getUtf8ByteLength = (value: string): number =>
   new TextEncoder().encode(value).length;
 
-const emailSchema = z
+export const emailSchema = z
   .string()
   .trim()
   .toLowerCase()
@@ -21,7 +21,7 @@ const loginPasswordSchema = z
     "Password must be at most 72 bytes",
   );
 
-const strongPasswordSchema = z
+export const strongPasswordSchema = z
   .string()
   .min(12, "Password must be at least 12 characters")
   .max(72, "Password must be at most 72 characters")
@@ -34,7 +34,7 @@ const strongPasswordSchema = z
   .regex(/[0-9]/, "Password must include a number")
   .regex(/[^A-Za-z0-9]/, "Password must include a symbol");
 
-const phoneSchema = z
+export const phoneSchema = z
   .string()
   .trim()
   .regex(

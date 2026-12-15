@@ -1,0 +1,309 @@
+import { useCallback, useEffect, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Activity, Clock, MapPin, RefreshCw, Stethoscope } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
+import { extractApiError } from "@/api/axios";
+import { publicQueueApi } from "@/api/publicQueue.api";
+import clinicCrossUrl from "@/assets/clinic.svg";
+import { ApiErrorBanner } from "@/components/auth/ApiErrorBanner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  joinPublicQueueFormSchema,
+  type JoinPublicQueueFormValues,
+} from "@/schemas/dashboard.schema";
+import type { ApiErrorPayload } from "@/types/auth.types";
+import type {
+  PublicQueueDetails,
+  PublicTokenStatus,
+} from "@/types/dashboard.types";
+
+export function PublicQueueJoinPage() {
+  const { publicId } = useParams<{ publicId: string }>();
+  const navigate = useNavigate();
+
+  const [queue, setQueue] = useState<PublicQueueDetails | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<ApiErrorPayload | null>(null);
+  const [submitError, setSubmitError] = useState<ApiErrorPayload | null>(null);
+
+  const form = useForm<JoinPublicQueueFormValues>({
+    resolver: zodResolver(joinPublicQueueFormSchema),
+    defaultValues: { patientName: "", patientPhone: "" },
+  });
+
+  const loadQueue = useCallback(async () => {
+    if (!publicId) return;
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await publicQueueApi.getPublicQueue(publicId);
+      setQueue(res.data.queue);
+    } catch (err) {
+      setLoadError(extractApiError(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [publicId]);
+
+  useEffect(() => {
+    void loadQueue();
+  }, [loadQueue]);
+
+  const onSubmit = async (values: JoinPublicQueueFormValues) => {
+    if (!publicId) return;
+    setSubmitError(null);
+    try {
+      const res = await publicQueueApi.joinPublicQueue(publicId, values);
+      toast.success(`Token #${res.data.token.tokenNumber} issued`);
+      navigate(`/t/${res.data.token.publicId}`, { replace: true });
+    } catch (err) {
+      setSubmitError(extractApiError(err));
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#f4f8f6] px-4 py-8 flex items-center justify-center">
+      <div className="w-full max-w-md space-y-4">
+        <div className="flex items-center justify-center gap-2.5">
+          <img src={clinicCrossUrl} alt="Q92" className="h-8 w-8" />
+          <span className="text-lg font-bold text-[#1e3f35]">Q92</span>
+        </div>
+
+        {loading ? (
+          <Skeleton className="h-80 w-full" />
+        ) : loadError ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Queue Unavailable</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <ApiErrorBanner error={loadError} />
+              <Button variant="outline" onClick={() => void loadQueue()}>
+                Try Again
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          queue && (
+            <Card className="border-[#dce7e2]">
+              <CardHeader className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Badge variant={queue.status} className="capitalize">
+                    Queue {queue.status}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">
+                    {queue.queueDate}
+                  </span>
+                </div>
+                <CardTitle className="text-xl text-[#1e3f35]">
+                  {queue.clinicName}
+                </CardTitle>
+                <CardDescription className="space-y-1">
+                  <span className="flex items-center gap-1.5 text-[#244b3e]">
+                    <Stethoscope className="size-4 text-primary" />
+                    {queue.doctorName} · {queue.specialization}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <MapPin className="size-3.5" />
+                    {queue.clinicAddress}
+                  </span>
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent className="space-y-5">
+                <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#f4f8f6] p-3 text-center">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Now Serving</p>
+                    <p className="text-lg font-bold tabular-nums text-[#1e3f35]">
+                      {queue.currentTokenNumber
+                        ? `#${queue.currentTokenNumber}`
+                        : "—"}
+                    </p>
+                  </div>
+                  <div className="border-l border-[#dce7e2]">
+                    <p className="text-xs text-muted-foreground">Waiting</p>
+                    <p className="text-lg font-bold tabular-nums text-primary">
+                      {queue.waitingCount}
+                    </p>
+                  </div>
+                </div>
+
+                {queue.status !== "open" ? (
+                  <div className="rounded-xl border border-[#f3d49b] bg-[#fef9ee] p-4 text-center text-sm text-[#7a4b0b]">
+                    This queue is currently <strong>{queue.status}</strong> and
+                    not accepting new walk-ins right now.
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
+                    className="space-y-4"
+                  >
+                    <ApiErrorBanner error={submitError} />
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="join-name">Your Name</Label>
+                      <Input
+                        id="join-name"
+                        placeholder="Enter your full name"
+                        {...form.register("patientName")}
+                      />
+                      {form.formState.errors.patientName && (
+                        <p className="text-xs text-destructive">
+                          {form.formState.errors.patientName.message}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="join-phone">Phone Number</Label>
+                      <Input
+                        id="join-phone"
+                        placeholder="+919876543210"
+                        {...form.register("patientPhone")}
+                      />
+                      {form.formState.errors.patientPhone && (
+                        <p className="text-xs text-destructive">
+                          {form.formState.errors.patientPhone.message}
+                        </p>
+                      )}
+                    </div>
+
+                    <Button
+                      type="submit"
+                      className="w-full"
+                      size="lg"
+                      disabled={form.formState.isSubmitting}
+                    >
+                      {form.formState.isSubmitting
+                        ? "Joining Queue..."
+                        : "Get My Queue Token"}
+                    </Button>
+                  </form>
+                )}
+              </CardContent>
+            </Card>
+          )
+        )}
+      </div>
+    </main>
+  );
+}
+
+export function PublicTokenTrackerPage() {
+  const { publicId } = useParams<{ publicId: string }>();
+  const [token, setToken] = useState<PublicTokenStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<ApiErrorPayload | null>(null);
+
+  const fetchToken = useCallback(async () => {
+    if (!publicId) return;
+    try {
+      const res = await publicQueueApi.getPublicToken(publicId);
+      setToken(res.data.token);
+      setError(null);
+    } catch (err) {
+      setError(extractApiError(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [publicId]);
+
+  useEffect(() => {
+    void fetchToken();
+    const timer = window.setInterval(() => {
+      void fetchToken();
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [fetchToken]);
+
+  return (
+    <main className="min-h-screen bg-[#f4f8f6] px-4 py-8 flex items-center justify-center">
+      <div className="w-full max-w-md space-y-4">
+        <div className="flex items-center justify-center gap-2.5">
+          <img src={clinicCrossUrl} alt="Q92" className="h-8 w-8" />
+          <span className="text-lg font-bold text-[#1e3f35]">
+            Q92 · Live Token Status
+          </span>
+        </div>
+
+        {loading ? (
+          <Skeleton className="h-64 w-full" />
+        ) : error ? (
+          <Card>
+            <CardContent className="p-6 space-y-4">
+              <ApiErrorBanner error={error} />
+              <Button variant="outline" onClick={() => void fetchToken()}>
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          token && (
+            <Card className="border-[#dce7e2] text-center">
+              <CardHeader>
+                <div className="flex justify-center">
+                  <Badge variant={token.status} className="capitalize">
+                    {token.status === "called"
+                      ? "Your Turn — Please Proceed"
+                      : token.status.replace("_", " ")}
+                  </Badge>
+                </div>
+                <CardTitle className="pt-3 text-5xl font-extrabold tabular-nums text-[#1e3f35]">
+                  #{token.tokenNumber}
+                </CardTitle>
+                <CardDescription>
+                  Auto-refreshes every 10 seconds
+                </CardDescription>
+              </CardHeader>
+
+              <CardContent className="space-y-4">
+                {token.status === "waiting" &&
+                  typeof token.position === "number" && (
+                    <div className="rounded-xl bg-[#f4f8f6] p-4">
+                      <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+                        <Clock className="size-3.5" />
+                        Current Position in Queue
+                      </p>
+                      <p className="mt-1 text-2xl font-bold tabular-nums text-primary">
+                        #{token.position}
+                      </p>
+                    </div>
+                  )}
+
+                {token.status === "called" && (
+                  <div className="rounded-xl border border-[#b7e268] bg-[#f4fce3] p-4 text-sm font-medium text-[#1d3b14]">
+                    <Activity className="mx-auto mb-1 size-5" />
+                    Your token has been called. Please head to the doctor&apos;s
+                    room.
+                  </div>
+                )}
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void fetchToken()}
+                >
+                  <RefreshCw className="size-3.5" />
+                  Refresh Now
+                </Button>
+              </CardContent>
+            </Card>
+          )
+        )}
+      </div>
+    </main>
+  );
+}

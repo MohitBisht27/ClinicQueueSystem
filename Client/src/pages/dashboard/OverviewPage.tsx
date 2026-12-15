@@ -1,0 +1,364 @@
+import { useEffect, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  CalendarPlus,
+  PauseCircle,
+  Stethoscope,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { AddStaffModal } from "@/components/dashboard/AddStaffModal";
+import { ClinicIdentityCard } from "@/components/dashboard/ClinicIdentityCard";
+import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { DoctorQueueCard } from "@/components/dashboard/DoctorQueueCard";
+import { QrCodeDialog } from "@/components/dashboard/QrCodeDialog";
+import { StatCard } from "@/components/dashboard/StatCard";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/modal";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getTodayClinicDate } from "@/lib/formatters";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import {
+  changeQueueStatus,
+  fetchDashboardOverview,
+  openDoctorQueue,
+  setSelectedQueueId,
+} from "@/store/slices/dashboardSlice";
+import type { QueueListItem, QueueStatus } from "@/types/dashboard.types";
+
+export function OverviewPage() {
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const user = useAppSelector((state) => state.auth.user);
+  const { clinic, directory, doctors, queues, tokensByQueueId, isLoadingOverview, isMutating } =
+    useAppSelector((state) => state.dashboard);
+
+  const [addStaffOpen, setAddStaffOpen] = useState(false);
+  const [qrQueue, setQrQueue] = useState<QueueListItem | null>(null);
+  const [closeConfirmQueue, setCloseConfirmQueue] =
+    useState<QueueListItem | null>(null);
+
+  useEffect(() => {
+    void dispatch(fetchDashboardOverview());
+  }, [dispatch]);
+
+  const canManageQueues =
+    user?.role === "admin" || user?.role === "receptionist";
+  const isAdmin = user?.role === "admin";
+  const today = getTodayClinicDate();
+
+  const todaysQueues = queues.filter((q) => q.queueDate === today);
+  const queueByDoctorId = new Map(todaysQueues.map((q) => [q.doctorId, q]));
+
+  const doctorsWithoutQueue = doctors.filter(
+    (d) => !queueByDoctorId.has(d.id),
+  );
+  const pausedQueues = todaysQueues.filter((q) => q.status === "paused");
+
+  const totalWaitingToday = todaysQueues.reduce((sum, q) => {
+    const tokens = tokensByQueueId[q.id] ?? [];
+    return sum + tokens.filter((t) => t.status === "waiting").length;
+  }, 0);
+
+  const handleOpenQueue = async (doctorId: number) => {
+    const result = await dispatch(openDoctorQueue(doctorId));
+    if (openDoctorQueue.fulfilled.match(result)) {
+      toast.success("Today's queue opened");
+    } else if (result.payload) {
+      toast.error(result.payload.message);
+    }
+  };
+
+  const handleChangeStatus = async (
+    queue: QueueListItem,
+    status: QueueStatus,
+  ) => {
+    if (status === "closed") {
+      setCloseConfirmQueue(queue);
+      return;
+    }
+    const result = await dispatch(
+      changeQueueStatus({ queueId: queue.id, status }),
+    );
+    if (changeQueueStatus.fulfilled.match(result)) {
+      toast.success(
+        status === "paused" ? "Queue paused" : "Queue resumed",
+      );
+    } else if (result.payload) {
+      toast.error(result.payload.message);
+    }
+  };
+
+  const handleConfirmClose = async () => {
+    if (!closeConfirmQueue) return;
+    const result = await dispatch(
+      changeQueueStatus({ queueId: closeConfirmQueue.id, status: "closed" }),
+    );
+    if (changeQueueStatus.fulfilled.match(result)) {
+      toast.success("Queue closed for today");
+      setCloseConfirmQueue(null);
+    } else if (result.payload) {
+      toast.error(result.payload.message);
+    }
+  };
+
+  const handleMonitorQueue = (queueId: number) => {
+    dispatch(setSelectedQueueId(queueId));
+    navigate("/monitor");
+  };
+
+  return (
+    <DashboardShell
+      title="Clinic Overview"
+      subtitle={`Daily operational snapshot · ${today}`}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && (
+            <Button size="sm" variant="outline" onClick={() => setAddStaffOpen(true)}>
+              <UserPlus className="size-4" />
+              Add Staff
+            </Button>
+          )}
+          <Button size="sm" onClick={() => navigate("/monitor")}>
+            <Activity className="size-4" />
+            Reception Monitor
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-6">
+        {/* Clinic Identity Card */}
+        {clinic ? (
+          <ClinicIdentityCard clinic={clinic} />
+        ) : (
+          <Skeleton className="h-36 w-full" />
+        )}
+
+        {/* Alerts for unopened or paused queues */}
+        {(doctorsWithoutQueue.length > 0 || pausedQueues.length > 0) && (
+          <section className="space-y-2.5" aria-label="Operational alerts">
+            {doctorsWithoutQueue.length > 0 && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-[#f3d49b] bg-[#fef9ee] px-4 py-3.5 text-sm text-[#7a4b0b] sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#b4690e]" />
+                  <div>
+                    <span className="font-semibold">
+                      {doctorsWithoutQueue.length} doctor
+                      {doctorsWithoutQueue.length > 1 ? "s have" : " has"} no
+                      queue opened today:
+                    </span>{" "}
+                    <span>
+                      {doctorsWithoutQueue.map((d) => d.name).join(", ")}
+                    </span>
+                  </div>
+                </div>
+                {canManageQueues && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0 border-[#e7be73] bg-white hover:bg-[#fffaf0]"
+                    onClick={() => navigate("/queues")}
+                  >
+                    <CalendarPlus className="size-4" />
+                    Open Queue
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {pausedQueues.length > 0 && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-[#f5c2c7] bg-[#fff5f6] px-4 py-3.5 text-sm text-[#842029] sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-2.5">
+                  <PauseCircle className="mt-0.5 size-4 shrink-0 text-[#b02a37]" />
+                  <div>
+                    <span className="font-semibold">
+                      {pausedQueues.length} queue
+                      {pausedQueues.length > 1 ? "s are" : " is"} currently
+                      paused:
+                    </span>{" "}
+                    <span>
+                      {pausedQueues.map((q) => q.doctorName).join(", ")}
+                    </span>
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0 border-[#f1aeb5] bg-white hover:bg-[#fff8f8]"
+                  onClick={() => navigate("/queues")}
+                >
+                  Manage Queues
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Staff & Queue KPI Strip (counts only, zero PII) */}
+        <section
+          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          aria-label="Clinic summary metrics"
+        >
+          <StatCard
+            label="Doctors"
+            value={directory?.counts.doctors ?? doctors.length}
+            helper={`${todaysQueues.length} queue${todaysQueues.length === 1 ? "" : "s"} opened today`}
+            icon={Stethoscope}
+            toneClass="bg-[#e5f5ed] text-[#1f5e48]"
+          />
+          <StatCard
+            label="Receptionists"
+            value={directory?.counts.receptionists ?? "—"}
+            helper={isAdmin ? "Front desk staff" : "Admin view only"}
+            icon={Users}
+            toneClass="bg-[#dff3fb] text-[#1c5e7a]"
+          />
+          <StatCard
+            label="Admins"
+            value={directory?.counts.admins ?? "—"}
+            helper="Clinic administrators"
+            icon={UserPlus}
+            toneClass="bg-[#e6e4fb] text-[#4a3e94]"
+          />
+          <StatCard
+            label="Waiting Now"
+            value={totalWaitingToday}
+            helper="Across today's active queues"
+            icon={Activity}
+            toneClass="bg-[#fce8dc] text-[#8a4320]"
+          />
+        </section>
+
+        {/* Quick Shortcuts */}
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#dce7e2] bg-white px-5 py-4">
+          <div>
+            <h2 className="text-sm font-semibold text-[#1e3f35]">
+              Quick Shortcuts
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Jump straight to opening a queue, onboarding staff, or live
+              patient flow.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {canManageQueues && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => navigate("/queues")}
+              >
+                <CalendarPlus className="size-4" />
+                Open a Queue
+              </Button>
+            )}
+            {isAdmin && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setAddStaffOpen(true)}
+              >
+                <UserPlus className="size-4" />
+                Add Staff
+              </Button>
+            )}
+            <Button size="sm" onClick={() => navigate("/monitor")}>
+              <Activity className="size-4" />
+              Go to Live Monitor
+            </Button>
+          </div>
+        </section>
+
+        {/* Today's Doctor Queues Grid */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-bold text-[#1e3f35]">
+                Today&apos;s Doctor Queues
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                One card per registered doctor with current status, serving
+                token, and waiting count.
+              </p>
+            </div>
+          </div>
+
+          {isLoadingOverview && doctors.length === 0 ? (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <Skeleton className="h-48" />
+              <Skeleton className="h-48" />
+              <Skeleton className="h-48" />
+            </div>
+          ) : doctors.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#d6e2dc] bg-white p-10 text-center">
+              <p className="font-semibold text-[#1e3f35]">
+                No doctors registered yet
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Add a doctor from Staff Management to open today&apos;s first
+                queue.
+              </p>
+              {isAdmin && (
+                <Button
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => setAddStaffOpen(true)}
+                >
+                  <UserPlus className="size-4" />
+                  Add First Doctor
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {doctors.map((doctor) => {
+                const queue = queueByDoctorId.get(doctor.id);
+                const tokens = queue ? (tokensByQueueId[queue.id] ?? []) : [];
+                return (
+                  <DoctorQueueCard
+                    key={doctor.id}
+                    doctor={doctor}
+                    queue={queue}
+                    tokens={tokens}
+                    canManageQueues={canManageQueues}
+                    isBusy={isMutating}
+                    onOpenQueue={(docId) => void handleOpenQueue(docId)}
+                    onChangeStatus={(q, st) => void handleChangeStatus(q, st)}
+                    onShowQr={setQrQueue}
+                    onMonitorQueue={handleMonitorQueue}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <AddStaffModal
+        open={addStaffOpen}
+        onClose={() => setAddStaffOpen(false)}
+      />
+      <QrCodeDialog
+        queue={qrQueue}
+        clinicName={clinic?.name}
+        onClose={() => setQrQueue(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(closeConfirmQueue)}
+        onClose={() => setCloseConfirmQueue(null)}
+        onConfirm={handleConfirmClose}
+        title="Close Queue Permanently?"
+        description={
+          closeConfirmQueue
+            ? `Closing ${closeConfirmQueue.doctorName}'s queue stops new patients from joining and cannot be reopened today.`
+            : ""
+        }
+        confirmLabel="Close Queue"
+        destructive
+        isLoading={isMutating}
+      />
+    </DashboardShell>
+  );
+}

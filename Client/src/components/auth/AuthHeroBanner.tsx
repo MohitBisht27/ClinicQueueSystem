@@ -17,7 +17,7 @@ export function AuthHeroBanner() {
       <div className="absolute inset-0 -top-4 flex items-center justify-center">
         <div
           className="flex flex-col items-center gap-1.5"
-          aria-label="Clinic Queue System"
+          aria-label="Q92"
         >
           <svg
             viewBox="0 0 80 80"

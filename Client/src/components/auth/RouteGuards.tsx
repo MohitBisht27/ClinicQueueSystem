@@ -25,6 +25,20 @@ export function ProtectedRoute() {
   return <Outlet />;
 }
 
+export function AdminOnlyRoute() {
+  const { user, isBootstrapping } = useAppSelector((state) => state.auth);
+
+  if (isBootstrapping) {
+    return <AuthBootstrapLoader />;
+  }
+
+  if (!user || user.role !== "admin") {
+    return <Navigate to="/" replace />;
+  }
+
+  return <Outlet />;
+}
+
 export function PublicOnlyRoute() {
   const { token, user, isBootstrapping } = useAppSelector((state) => state.auth);
 
