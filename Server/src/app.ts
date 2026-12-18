@@ -7,6 +7,7 @@ import { errorMiddleware } from "./middleware/error.middleware.js";
 import { apiRateLimiter } from "./middleware/rateLimit.middleware.js";
 import { ApiError } from "./utils/ApiError.js";
 import { ApiResponse } from "./utils/ApiResponse.js";
+import { httpLogger, logger } from "./utils/logger.js";
 import router from "./routes/auth.routes.js";
 import clinicRouter from "./routes/clinic.routes.js";
 import doctorRouter from "./routes/doctor.routes.js";
@@ -16,6 +17,7 @@ import staffRouter from "./routes/staff.routes.js";
 const app = express();
 
 app.set("trust proxy", 1);
+app.use(httpLogger);
 app.use(helmet());
 app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
 app.use(express.json({ limit: "100kb" }));
@@ -33,7 +35,8 @@ app.get("/health", async (_req, res) => {
           "Service is healthy",
         ),
       );
-  } catch {
+  } catch (error) {
+    logger.error({ err: error }, "Health check database query failed");
     res
       .status(503)
       .json(

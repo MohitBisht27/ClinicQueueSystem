@@ -11,6 +11,15 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
 
+# First-party API proxy (prevents cross-origin third-party cookie drops on page refresh).
+# After deploying your backend on Render, uncomment these 4 lines, replace <your-render-service>,
+# and keep VITE_API_URL=/api in Netlify:
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://<your-render-service>.onrender.com/api/:splat"
+#   status = 200
+#   force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

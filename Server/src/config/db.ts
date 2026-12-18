@@ -1,6 +1,7 @@
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "../drizzle/schema.js";
+import { logger } from "../utils/logger.js";
 import { env } from "./env.js";
 
 const { Pool } = pg;
@@ -15,11 +16,11 @@ const pool = new Pool({
 });
 
 pool.on("connect", () => {
-  console.log("Connection pool established with Database");
+  logger.info("Connection pool established with Database");
 });
 
 pool.on("error", (error) => {
-  console.error("Unexpected PostgreSQL pool error:", error);
+  logger.error({ err: error }, "Unexpected PostgreSQL pool error");
 });
 
 const db = drizzle(pool, { schema, casing: "snake_case" });

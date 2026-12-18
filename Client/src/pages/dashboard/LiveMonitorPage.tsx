@@ -85,8 +85,7 @@ export function LiveMonitorPage() {
   const calledToken = activeTokens.find((t) => t.status === "called");
   const canIssueTokens =
     user?.role === "admin" || user?.role === "receptionist";
-  const canOperateConsultation =
-    user?.role === "doctor" || user?.role === "admin";
+  const canOperateConsultation = user?.role === "doctor";
   const pageTitle = isDoctor
     ? "My Consultation Queue"
     : user?.role === "receptionist"
@@ -96,7 +95,7 @@ export function LiveMonitorPage() {
     ? "Call the next patient, mark notifications, and complete consultations."
     : user?.role === "receptionist"
       ? "Register walk-in or appointment patients and manage the waiting room."
-      : "Inspect tokens in call order (priority first) and intervene when needed.";
+      : "Read-only live view of active tokens in call order, plus desk controls.";
 
   const handleCallNext = async () => {
     if (!activeQueue) return;

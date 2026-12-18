@@ -1,0 +1,494 @@
+import { inArray } from "drizzle-orm";
+import request from "supertest";
+import app from "../app.js";
+import { db, pool } from "../config/db.js";
+import {
+  clinics,
+  doctors,
+  passwordChangeRequests,
+  passwordResetTokens,
+  queues,
+  tokens,
+  users,
+} from "../drizzle/schema.js";
+
+const STRONG_PASSWORD = "ClinicTest!2026Strong";
+const UPDATED_PASSWORD = "ClinicTest!2026Updated";
+const ADMIN_RESET_PASSWORD = "ClinicTest!2026ResetByAdmin";
+
+const uniqueTag = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+
+describe("API Option-1 RBAC, Phone Normalization & Password Governance", () => {
+  const createdClinicIds: number[] = [];
+
+  let clinicAId = 0;
+  let adminAToken = "";
+  let doctorAUserId = 0;
+  let doctorADoctorId = 0;
+  let doctorAToken = "";
+  let doctorA2DoctorId = 0;
+  let receptionistAUserId = 0;
+  let receptionistAToken = "";
+
+  let doctorAQueueId = 0;
+  let doctorAQueuePublicId = "";
+  let doctorA2QueueId = 0;
+  let doctorATokenPublicId = "";
+
+  let clinicBQueueId = 0;
+
+  beforeAll(async () => {
+    // Clinic A registration (returns token & sets cookie)
+    const regA = await request(app)
+      .post("/api/register")
+      .send({
+        name: "Test Admin A",
+        email: `admin-a-${uniqueTag}@clinic-test.local`,
+        password: STRONG_PASSWORD,
+        clinicName: `Test Clinic A ${uniqueTag}`,
+        clinicAddress: "100 Test Road",
+        clinicPhone: "9811100001",
+      })
+      .expect(201);
+
+    clinicAId = regA.body.data.user.clinicId as number;
+    createdClinicIds.push(clinicAId);
+    adminAToken = regA.body.data.token as string;
+
+    // Clinic B registration for cross-clinic isolation checks
+    const regB = await request(app)
+      .post("/api/register")
+      .send({
+        name: "Test Admin B",
+        email: `admin-b-${uniqueTag}@clinic-test.local`,
+        password: STRONG_PASSWORD,
+        clinicName: `Test Clinic B ${uniqueTag}`,
+        clinicAddress: "200 Test Road",
+        clinicPhone: "9811100002",
+      })
+      .expect(201);
+
+    const clinicBId = regB.body.data.user.clinicId as number;
+    createdClinicIds.push(clinicBId);
+    const adminBToken = regB.body.data.token as string;
+
+    // Create Doctor B in Clinic B + Queue
+    await request(app)
+      .post("/api/staff")
+      .set("Authorization", `Bearer ${adminBToken}`)
+      .send({
+        name: "Dr. Clinic B",
+        email: `doc-b-${uniqueTag}@clinic-test.local`,
+        password: STRONG_PASSWORD,
+        role: "doctor",
+        specialization: "Cardiology",
+      })
+      .expect(201);
+
+    const staffDirB = await request(app)
+      .get("/api/clinics/me/staff")
+      .set("Authorization", `Bearer ${adminBToken}`)
+      .expect(200);
+    const docBId = staffDirB.body.data.doctors[0].doctorId as number;
+
+    const queueBRes = await request(app)
+      .post("/api/queues")
+      .set("Authorization", `Bearer ${adminBToken}`)
+      .send({ doctorId: docBId })
+      .expect(201);
+    clinicBQueueId = queueBRes.body.data.id as number;
+
+    // Create Doctor A, Doctor A2, Receptionist A in Clinic A
+    const docARes = await request(app)
+      .post("/api/staff")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({
+        name: "Dr. Alpha",
+        email: `doc-a1-${uniqueTag}@clinic-test.local`,
+        password: STRONG_PASSWORD,
+        role: "doctor",
+        specialization: "General Medicine",
+      })
+      .expect(201);
+    doctorAUserId = docARes.body.data.user.id as number;
+
+    const docA2Res = await request(app)
+      .post("/api/staff")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({
+        name: "Dr. Beta",
+        email: `doc-a2-${uniqueTag}@clinic-test.local`,
+        password: STRONG_PASSWORD,
+        role: "doctor",
+        specialization: "Orthopedics",
+      })
+      .expect(201);
+    const doctorA2UserId = docA2Res.body.data.user.id as number;
+
+    const staffDirA = await request(app)
+      .get("/api/clinics/me/staff")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+    const docsA = staffDirA.body.data.doctors as Array<{
+      id: number;
+      doctorId: number;
+    }>;
+    doctorADoctorId = docsA.find((d) => d.id === doctorAUserId)!.doctorId;
+    doctorA2DoctorId = docsA.find((d) => d.id === doctorA2UserId)!.doctorId;
+
+    const recARes = await request(app)
+      .post("/api/staff")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({
+        name: "Reception Alpha",
+        email: `rec-a-${uniqueTag}@clinic-test.local`,
+        password: STRONG_PASSWORD,
+        role: "receptionist",
+      })
+      .expect(201);
+    receptionistAUserId = recARes.body.data.user.id as number;
+
+    // Log in Doctor A and Receptionist A
+    const docALogin = await request(app)
+      .post("/api/login")
+      .send({
+        email: `doc-a1-${uniqueTag}@clinic-test.local`,
+        password: STRONG_PASSWORD,
+      })
+      .expect(200);
+    doctorAToken = docALogin.body.data.token as string;
+
+    const recALogin = await request(app)
+      .post("/api/login")
+      .send({
+        email: `rec-a-${uniqueTag}@clinic-test.local`,
+        password: STRONG_PASSWORD,
+      })
+      .expect(200);
+    receptionistAToken = recALogin.body.data.token as string;
+  });
+
+  afterAll(async () => {
+    if (createdClinicIds.length > 0) {
+      await db.transaction(async (tx) => {
+        const clinicQueues = await tx
+          .select({ id: queues.id })
+          .from(queues)
+          .where(inArray(queues.clinicId, createdClinicIds));
+        const queueIds = clinicQueues.map((q) => q.id);
+
+        const clinicUsers = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(inArray(users.clinicId, createdClinicIds));
+        const userIds = clinicUsers.map((u) => u.id);
+
+        if (queueIds.length > 0) {
+          await tx.delete(tokens).where(inArray(tokens.queueId, queueIds));
+          await tx.delete(queues).where(inArray(queues.id, queueIds));
+        }
+
+        if (userIds.length > 0) {
+          await tx
+            .delete(passwordChangeRequests)
+            .where(inArray(passwordChangeRequests.clinicId, createdClinicIds));
+          await tx
+            .delete(passwordResetTokens)
+            .where(inArray(passwordResetTokens.userId, userIds));
+        }
+
+        await tx
+          .delete(doctors)
+          .where(inArray(doctors.clinicId, createdClinicIds));
+        await tx
+          .delete(users)
+          .where(inArray(users.clinicId, createdClinicIds));
+        await tx
+          .delete(clinics)
+          .where(inArray(clinics.id, createdClinicIds));
+      });
+    }
+
+    await pool.end();
+  });
+
+  it("returns 200 and X-Request-Id on GET /health", async () => {
+    const res = await request(app).get("/health").expect(200);
+    expect(res.headers["x-request-id"]).toBeTruthy();
+    expect(res.body.data.database).toBe("connected");
+  });
+
+  it("enforces Option-1 RBAC across Admin, Receptionist, and Doctor", async () => {
+    // Doctor cannot open queues
+    await request(app)
+      .post("/api/queues")
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .send({ doctorId: doctorADoctorId })
+      .expect(403);
+
+    // Admin opens queues for Doctor A and Doctor A2
+    const q1 = await request(app)
+      .post("/api/queues")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({ doctorId: doctorADoctorId })
+      .expect(201);
+    doctorAQueueId = q1.body.data.id as number;
+    doctorAQueuePublicId = q1.body.data.publicId as string;
+
+    const q2 = await request(app)
+      .post("/api/queues")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({ doctorId: doctorA2DoctorId })
+      .expect(201);
+    doctorA2QueueId = q2.body.data.id as number;
+
+    // Receptionist creates an appointment token on Doctor A's queue
+    const addTokenRes = await request(app)
+      .post(`/api/queues/${doctorAQueueId}/tokens`)
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .send({
+        patientName: "Walkin Patient One",
+        patientPhone: "9876500010",
+        source: "appointment",
+        isPriority: true,
+      })
+      .expect(201);
+    doctorATokenPublicId = addTokenRes.body.data.token.publicId as string;
+
+    // Doctor cannot add walk-in/appointment tokens
+    await request(app)
+      .post(`/api/queues/${doctorAQueueId}/tokens`)
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .send({
+        patientName: "Blocked Doctor Add",
+        patientPhone: "9876500011",
+        source: "walk_in",
+        isPriority: false,
+      })
+      .expect(403);
+
+    // Admin is read-only for clinical call-up & consultation actions
+    await request(app)
+      .post(`/api/queues/${doctorAQueueId}/next`)
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(403);
+    await request(app)
+      .patch(`/api/queues/${doctorAQueueId}/tokens/${doctorATokenPublicId}/skip`)
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(403);
+    await request(app)
+      .patch(`/api/queues/${doctorAQueueId}/tokens/${doctorATokenPublicId}/complete`)
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(403);
+    await request(app)
+      .patch(`/api/queues/${doctorAQueueId}/tokens/${doctorATokenPublicId}/no-show`)
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(403);
+    await request(app)
+      .patch(`/api/queues/${doctorAQueueId}/tokens/${doctorATokenPublicId}/notified`)
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(403);
+
+    // Receptionist cannot call next or complete
+    await request(app)
+      .post(`/api/queues/${doctorAQueueId}/next`)
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .expect(403);
+    await request(app)
+      .patch(`/api/queues/${doctorAQueueId}/tokens/${doctorATokenPublicId}/complete`)
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .expect(403);
+
+    // Doctor A cannot inspect or operate another doctor's queue or another clinic's queue
+    await request(app)
+      .get(`/api/queues/${doctorA2QueueId}/tokens`)
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .expect(404);
+    await request(app)
+      .post(`/api/queues/${doctorA2QueueId}/next`)
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .expect(404);
+    await request(app)
+      .post(`/api/queues/${clinicBQueueId}/next`)
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .expect(404);
+
+    // Doctor A calls next & completes own queue token
+    const nextRes = await request(app)
+      .post(`/api/queues/${doctorAQueueId}/next`)
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .expect(200);
+    expect(nextRes.body.data.token.status).toBe("called");
+
+    const doneRes = await request(app)
+      .patch(`/api/queues/${doctorAQueueId}/tokens/${doctorATokenPublicId}/complete`)
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .expect(200);
+    expect(doneRes.body.data.token.status).toBe("done");
+  });
+
+  it("blocks duplicate active public bookings across 9876500001 and +919876500001", async () => {
+    const firstJoin = await request(app)
+      .post(`/api/public/queues/${doctorAQueuePublicId}/join`)
+      .send({
+        patientName: "Canonical Phone Patient",
+        patientPhone: "9876500001",
+      })
+      .expect(201);
+    expect(firstJoin.body.data.token.status).toBe("waiting");
+
+    await request(app)
+      .post(`/api/public/queues/${doctorAQueuePublicId}/join`)
+      .send({
+        patientName: "Canonical Phone Patient",
+        patientPhone: "+919876500001",
+      })
+      .expect(409);
+  });
+
+  it("supports clinic/staff editing, lifecycle toggle, and admin-governed password changes", async () => {
+    // Only admin can edit clinic
+    await request(app)
+      .patch("/api/clinics/me")
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .send({
+        name: "Unauthorized Rename",
+        address: "100 Test Road",
+        phone: "9811100001",
+      })
+      .expect(403);
+
+    const clinicUpdate = await request(app)
+      .patch("/api/clinics/me")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({
+        name: `Updated Clinic A ${uniqueTag}`,
+        address: "101 Updated Avenue",
+        phone: "+919811100009",
+      })
+      .expect(200);
+    expect(clinicUpdate.body.data.clinic.phone).toBe("919811100009");
+
+    // Admin updates doctor specialization
+    const docUpdate = await request(app)
+      .patch(`/api/staff/${doctorAUserId}`)
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({
+        name: "Dr. Alpha Updated",
+        specialization: "Internal Medicine",
+      })
+      .expect(200);
+    expect(docUpdate.body.data.user.specialization).toBe("Internal Medicine");
+
+    // Deactivate & reactivate receptionist
+    await request(app)
+      .patch(`/api/staff/${receptionistAUserId}/deactivate`)
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+
+    await request(app)
+      .get("/api/me")
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .expect(401);
+
+    await request(app)
+      .patch(`/api/staff/${receptionistAUserId}/reactivate`)
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+
+    // Doctor cannot self-change password without admin approval
+    await request(app)
+      .patch("/api/me/password")
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .send({
+        currentPassword: STRONG_PASSWORD,
+        newPassword: UPDATED_PASSWORD,
+      })
+      .expect(403);
+
+    // Doctor submits a permission request, Admin approves it, Doctor uses it once
+    const reqCreate = await request(app)
+      .post("/api/me/password-request")
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .send({ reason: "Routine credential rotation" })
+      .expect(201);
+    const requestId = reqCreate.body.data.request.id as number;
+
+    await request(app)
+      .patch(`/api/staff/password-requests/${requestId}/approve`)
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({ note: "Approved for rotation" })
+      .expect(200);
+
+    await request(app)
+      .patch("/api/me/password")
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .send({
+        currentPassword: STRONG_PASSWORD,
+        newPassword: UPDATED_PASSWORD,
+      })
+      .expect(200);
+
+    // Single-use grant revoked & old token invalidated after password update
+    await request(app)
+      .get("/api/me")
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .expect(401);
+
+    // Re-login with updated password, verify second password change blocked again (403)
+    const docRelogin = await request(app)
+      .post("/api/login")
+      .send({
+        email: `doc-a1-${uniqueTag}@clinic-test.local`,
+        password: UPDATED_PASSWORD,
+      })
+      .expect(200);
+    doctorAToken = docRelogin.body.data.token as string;
+
+    await request(app)
+      .patch("/api/me/password")
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .send({
+        currentPassword: UPDATED_PASSWORD,
+        newPassword: STRONG_PASSWORD,
+      })
+      .expect(403);
+
+    // Staff forgot-password creates an admin request instead of sending reset email
+    await request(app)
+      .post("/api/forgot-password")
+      .send({ email: `doc-a1-${uniqueTag}@clinic-test.local` })
+      .expect(200);
+
+    const reqList = await request(app)
+      .get("/api/staff/password-requests?status=pending")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+    expect(
+      (
+        reqList.body.data.requests as Array<{
+          userId: number;
+          requestType: string;
+        }>
+      ).some(
+        (r) =>
+          r.userId === doctorAUserId && r.requestType === "forgot_password",
+      ),
+    ).toBe(true);
+
+    // Admin direct staff password reset
+    await request(app)
+      .patch(`/api/staff/${doctorAUserId}/reset-password`)
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({ newPassword: ADMIN_RESET_PASSWORD })
+      .expect(200);
+
+    await request(app)
+      .post("/api/login")
+      .send({
+        email: `doc-a1-${uniqueTag}@clinic-test.local`,
+        password: ADMIN_RESET_PASSWORD,
+      })
+      .expect(200);
+  });
+});

@@ -27,8 +27,22 @@ permissions:
 
 jobs:
   server-build-and-audit:
-    name: Server Build & Security Audit
+    name: Server Build, Test & Security Audit
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: clinic_queue
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: Server
@@ -54,6 +68,20 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/clinic_queue
         run: npx drizzle-kit check
+
+      - name: Apply database migrations for integration tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/clinic_queue
+        run: npm run db:migrate
+
+      - name: Run Jest unit and API integration tests
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/clinic_queue
+          JWT_SECRET: ci-test-jwt-secret-at-least-32-chars-long
+          CLIENT_URL: http://localhost:5173
+          COOKIE_SAME_SITE: lax
+        run: npm test
 
       - name: Audit production dependencies
         run: npm audit --omit=dev

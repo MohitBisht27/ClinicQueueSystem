@@ -1,10 +1,11 @@
 import type { ErrorRequestHandler } from "express";
 import { ApiError } from "../utils/ApiError.js";
+import { logger } from "../utils/logger.js";
 
 const isMalformedJsonError = (error: unknown): boolean =>
   error instanceof SyntaxError && "status" in error && error.status === 400;
 
-const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) => {
+const errorMiddleware: ErrorRequestHandler = (error, req, res, _next) => {
   const apiError =
     error instanceof ApiError
       ? error
@@ -13,7 +14,10 @@ const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) => {
         : null;
 
   if (!apiError) {
-    console.error("Unhandled request error:", error);
+    logger.error(
+      { err: error, requestId: req.id, method: req.method, path: req.originalUrl },
+      "Unhandled request error",
+    );
   }
 
   const statusCode = apiError?.statusCode ?? 500;

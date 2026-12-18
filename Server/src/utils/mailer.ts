@@ -1,4 +1,5 @@
 import { env } from "../config/env.js";
+import { logger } from "./logger.js";
 
 type SendPasswordResetEmailParams = {
   toEmail: string;
@@ -28,29 +29,28 @@ const sendPasswordResetEmail = async ({
 
     if (!response.ok) {
       const errorText = await response.text().catch(() => "");
-      console.error(
-        "Failed to send password reset email:",
-        response.status,
-        errorText,
+      logger.error(
+        { status: response.status, errorText },
+        "Failed to send password reset email",
       );
       if (env.NODE_ENV === "production") {
         throw new Error("Unable to send password reset email");
       }
-      console.info(`[DEV Password Reset] ${toEmail} -> ${resetUrl}`);
+      logger.info({ toEmail, resetUrl }, "[DEV Password Reset]");
       return;
     }
     return;
   }
 
   if (env.NODE_ENV === "production") {
-    console.warn(
+    logger.warn(
       "RESEND_API_KEY / MAIL_FROM not configured; password reset email was not sent.",
     );
     return;
   }
 
   // Only print reset link in non-production local environments for developer testing.
-  console.info(`[DEV Password Reset] ${toEmail} -> ${resetUrl}`);
+  logger.info({ toEmail, resetUrl }, "[DEV Password Reset]");
 };
 
 export { sendPasswordResetEmail };
