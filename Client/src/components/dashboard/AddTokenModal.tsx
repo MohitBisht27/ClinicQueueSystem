@@ -45,6 +45,7 @@ export function AddTokenModal({
     defaultValues: {
       patientName: "",
       patientPhone: "",
+      patientEmail: "",
       source: "walk_in",
       isPriority: false,
     },
@@ -59,6 +60,7 @@ export function AddTokenModal({
       form.reset({
         patientName: "",
         patientPhone: "",
+        patientEmail: "",
         source: "walk_in",
         isPriority: false,
       });
@@ -75,8 +77,15 @@ export function AddTokenModal({
   const onSubmit = async (values: CreateStaffTokenFormValues) => {
     if (activeQueueId === null) return;
     setApiError(null);
+    const cleanedEmail = values.patientEmail?.trim();
     const result = await dispatch(
-      issueStaffToken({ queueId: activeQueueId, payload: values }),
+      issueStaffToken({
+        queueId: activeQueueId,
+        payload: {
+          ...values,
+          patientEmail: cleanedEmail ? cleanedEmail : undefined,
+        },
+      }),
     );
     if (issueStaffToken.fulfilled.match(result)) {
       toast.success(
@@ -146,6 +155,23 @@ export function AddTokenModal({
           {form.formState.errors.patientPhone && (
             <p className="text-xs text-destructive">
               {form.formState.errors.patientPhone.message}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="token-patient-email">
+            Email <span className="text-xs text-muted-foreground">(optional, for turn email alert)</span>
+          </Label>
+          <Input
+            id="token-patient-email"
+            type="email"
+            placeholder="patient@example.com"
+            {...form.register("patientEmail")}
+          />
+          {form.formState.errors.patientEmail && (
+            <p className="text-xs text-destructive">
+              {form.formState.errors.patientEmail.message}
             </p>
           )}
         </div>

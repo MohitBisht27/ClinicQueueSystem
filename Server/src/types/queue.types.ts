@@ -19,6 +19,7 @@ export type UpdateQueueStatusInput = {
 export type JoinQueueInput = {
   patientName: string;
   patientPhone: string;
+  patientEmail?: string;
 };
 
 export type CreateStaffTokenInput = JoinQueueInput & {
@@ -30,6 +31,7 @@ export type CreateTokenInput = {
   queueId: number;
   patientName: string;
   patientPhone: string;
+  patientEmail?: string;
   source?: TokenSource;
   isPriority?: boolean;
 };

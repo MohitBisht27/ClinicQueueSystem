@@ -74,6 +74,7 @@ export interface QueueTokenRecord {
   tokenNumber: number;
   patientName: string;
   patientPhone: string;
+  patientEmail: string | null;
   status: TokenStatus;
   source: TokenSource;
   isPriority: boolean;
@@ -114,6 +115,7 @@ export interface UpdateQueueStatusPayload {
 export interface CreateStaffTokenPayload {
   patientName: string;
   patientPhone: string;
+  patientEmail?: string;
   source: TokenSource;
   isPriority: boolean;
 }
@@ -134,13 +136,26 @@ export interface PublicTokenStatus {
   publicId: string;
   tokenNumber: number;
   status: TokenStatus;
+  calledAt?: string | null;
+  notifiedAt?: string | null;
   createdAt: string;
   position?: number | null;
+  clinicName?: string;
+  doctorName?: string;
+  specialization?: string;
+  queueStatus?: QueueStatus;
+}
+
+export interface NotificationDelivery {
+  channel: "email" | "none";
+  delivered: boolean;
+  reason?: string;
 }
 
 export interface JoinPublicQueuePayload {
   patientName: string;
   patientPhone: string;
+  patientEmail?: string;
 }
 
 export interface UpdateClinicPayload {

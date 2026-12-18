@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   BarChart3,
+  Bell,
+  BellOff,
   CalendarClock,
   ClipboardList,
   LayoutDashboard,
@@ -12,6 +14,8 @@ import {
   RefreshCw,
   Settings,
   Users,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
@@ -20,7 +24,17 @@ import clinicCrossUrl from "@/assets/clinic.svg";
 import { InitialAvatar } from "@/components/dashboard/InitialAvatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatTime } from "@/lib/formatters";
+import { NotificationBanner } from "@/components/ui/NotificationBanner";
+import {
+  getBrowserAlertsEnabled,
+  getSoundAlertsEnabled,
+  playTurnChime,
+  requestBrowserNotificationPermission,
+  setBrowserAlertsEnabled,
+  setSoundAlertsEnabled,
+  showBrowserNotification,
+} from "@/lib/alerts";
+import { formatTime, getTodayClinicDate } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logoutUser } from "@/store/slices/authSlice";
@@ -115,12 +129,26 @@ export function DashboardShell({
       return false;
     }
   });
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
+    getSoundAlertsEnabled(true),
+  );
+  const [browserAlertsEnabled, setBrowserAlertsState] = useState<boolean>(() =>
+    getBrowserAlertsEnabled(),
+  );
+  const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(
+    null,
+  );
 
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const user = useAppSelector((state) => state.auth.user);
   const status = useAppSelector((state) => state.auth.status);
   const clinic = useAppSelector((state) => state.dashboard.clinic);
+  const doctors = useAppSelector((state) => state.dashboard.doctors);
+  const queues = useAppSelector((state) => state.dashboard.queues);
+  const tokensByQueueId = useAppSelector(
+    (state) => state.dashboard.tokensByQueueId,
+  );
   const passwordRequests = useAppSelector(
     (state) => state.dashboard.passwordRequests,
   );
@@ -131,6 +159,204 @@ export function DashboardShell({
   const pendingPasswordCount = passwordRequests.filter(
     (r) => r.status === "pending",
   ).length;
+
+  const todayDate = getTodayClinicDate();
+  const todayQueues = useMemo(
+    () => queues.filter((q) => q.queueDate === todayDate),
+    [queues, todayDate],
+  );
+  const pausedQueues = useMemo(
+    () => todayQueues.filter((q) => q.status === "paused"),
+    [todayQueues],
+  );
+  const activeCalledTokens = useMemo(() => {
+    const items: Array<{ queueId: number; doctorName: string; tokenNumber: number; publicId: string; notified: boolean }> = [];
+    for (const queue of todayQueues) {
+      const list = tokensByQueueId[queue.id] ?? [];
+      for (const token of list) {
+        if (token.status === "called") {
+          items.push({
+            queueId: queue.id,
+            doctorName: queue.doctorName,
+            tokenNumber: token.tokenNumber,
+            publicId: token.publicId,
+            notified: Boolean(token.notifiedAt),
+          });
+        }
+      }
+    }
+    return items;
+  }, [todayQueues, tokensByQueueId]);
+
+  const doctorsWithoutQueueCount = useMemo(() => {
+    const openedDoctorIds = new Set(todayQueues.map((q) => q.doctorId));
+    return doctors.filter((d) => !openedDoctorIds.has(d.id)).length;
+  }, [doctors, todayQueues]);
+
+  const prevSignalRef = useRef<{
+    initialized: boolean;
+    calledIds: Set<string>;
+    pendingPw: number;
+  }>({ initialized: false, calledIds: new Set(), pendingPw: 0 });
+
+  useEffect(() => {
+    const nextCalledIds = new Set(activeCalledTokens.map((t) => t.publicId));
+    const prev = prevSignalRef.current;
+
+    if (!prev.initialized) {
+      if (lastSyncedAt) {
+        prevSignalRef.current = {
+          initialized: true,
+          calledIds: nextCalledIds,
+          pendingPw: pendingPasswordCount,
+        };
+      }
+      return;
+    }
+
+    const newlyCalled = activeCalledTokens.filter(
+      (t) => !prev.calledIds.has(t.publicId),
+    );
+    if (newlyCalled.length > 0 && user?.role !== "admin") {
+      const first = newlyCalled[0]!;
+      if (soundEnabled) {
+        void playTurnChime();
+      }
+      showBrowserNotification(
+        `Token #${first.tokenNumber} Called`,
+        `${first.doctorName} · Patient turn active`,
+        `token-${first.publicId}`,
+      );
+    }
+
+    if (
+      user?.role === "admin" &&
+      pendingPasswordCount > prev.pendingPw
+    ) {
+      if (soundEnabled) {
+        void playTurnChime();
+      }
+      showBrowserNotification(
+        "Pending Password Request",
+        `${pendingPasswordCount} staff password request(s) awaiting Admin approval`,
+        "clinic-password-requests",
+      );
+    }
+
+    prevSignalRef.current = {
+      initialized: true,
+      calledIds: nextCalledIds,
+      pendingPw: pendingPasswordCount,
+    };
+  }, [
+    activeCalledTokens,
+    lastSyncedAt,
+    pendingPasswordCount,
+    soundEnabled,
+    user?.role,
+  ]);
+
+  const topBanner = useMemo(() => {
+    if (!user) return null;
+
+    if (user.role !== "admin" && activeCalledTokens.length > 0) {
+      const first = activeCalledTokens[0]!;
+      return {
+        key: `called-${first.publicId}-${activeCalledTokens.length}`,
+        tone: "turn" as const,
+        title:
+          activeCalledTokens.length === 1
+            ? `Token #${first.tokenNumber} is currently called (${first.doctorName})`
+            : `${activeCalledTokens.length} active tokens called across clinic queues`,
+        description: first.notified
+          ? "Turn notification sent to patient tracker. Complete or skip once consultation finishes."
+          : "Use Mark Notified or complete consultation from Live Monitor.",
+        actionLabel: user.role === "doctor" ? "Open My Queue" : "Live Monitor",
+        onAction: () => navigate("/monitor"),
+      };
+    }
+
+    if (user.role === "admin" && pendingPasswordCount > 0) {
+      return {
+        key: `pw-${pendingPasswordCount}`,
+        tone: "warning" as const,
+        title: `${pendingPasswordCount} staff password ${pendingPasswordCount === 1 ? "request awaits" : "requests await"} Admin approval`,
+        description:
+          "Review permission or forgot-password requests in Staff Management.",
+        actionLabel: "Review Requests",
+        onAction: () => navigate("/staff"),
+      };
+    }
+
+    if (user.role !== "doctor" && pausedQueues.length > 0) {
+      return {
+        key: `paused-${pausedQueues.map((q) => q.id).join(",")}`,
+        tone: "warning" as const,
+        title: `${pausedQueues.length} clinic ${pausedQueues.length === 1 ? "queue is" : "queues are"} currently paused`,
+        description: `${pausedQueues.map((q) => q.doctorName).join(", ")} — walk-ins are blocked until resumed.`,
+        actionLabel: "Manage Queues",
+        onAction: () => navigate("/queues"),
+      };
+    }
+
+    if (
+      user.role !== "doctor" &&
+      doctors.length > 0 &&
+      doctorsWithoutQueueCount > 0
+    ) {
+      return {
+        key: `missing-queues-${doctorsWithoutQueueCount}`,
+        tone: "info" as const,
+        title: `${doctorsWithoutQueueCount} ${doctorsWithoutQueueCount === 1 ? "doctor has" : "doctors have"} no queue opened today`,
+        description:
+          "Open today's consultation queues so walk-in QR links and reception tokens can start.",
+        actionLabel: "Open Queues",
+        onAction: () => navigate("/queues"),
+      };
+    }
+
+    return null;
+  }, [
+    activeCalledTokens,
+    doctors.length,
+    doctorsWithoutQueueCount,
+    navigate,
+    pausedQueues,
+    pendingPasswordCount,
+    user,
+  ]);
+
+  const toggleSoundAlerts = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setSoundAlertsEnabled(next);
+    if (next) {
+      void playTurnChime();
+      toast.success("Turn & alert sound enabled");
+    } else {
+      toast.success("Alert sound muted");
+    }
+  };
+
+  const toggleBrowserAlerts = async () => {
+    if (browserAlertsEnabled) {
+      setBrowserAlertsState(false);
+      setBrowserAlertsEnabled(false);
+      toast.success("Browser alerts disabled");
+      return;
+    }
+
+    const permission = await requestBrowserNotificationPermission();
+    if (permission === "granted") {
+      setBrowserAlertsState(true);
+      toast.success("Browser alerts enabled");
+    } else if (permission === "unsupported") {
+      toast.error("Browser notifications are not supported here");
+    } else {
+      setBrowserAlertsState(false);
+      toast.error("Notification permission was not granted by the browser");
+    }
+  };
 
   const visibleNav = NAV_ITEMS.filter((item) =>
     user ? item.roles.includes(user.role) : false,
@@ -395,6 +621,46 @@ export function DashboardShell({
               <Button
                 type="button"
                 variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                onClick={toggleSoundAlerts}
+                title={soundEnabled ? "Mute alert sound" : "Enable alert sound"}
+                aria-label={
+                  soundEnabled ? "Mute alert sound" : "Enable alert sound"
+                }
+              >
+                {soundEnabled ? (
+                  <Volume2 className="size-4 text-[#1f5e48]" />
+                ) : (
+                  <VolumeX className="size-4 text-muted-foreground" />
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                onClick={() => void toggleBrowserAlerts()}
+                title={
+                  browserAlertsEnabled
+                    ? "Disable browser alerts"
+                    : "Enable browser alerts"
+                }
+                aria-label={
+                  browserAlertsEnabled
+                    ? "Disable browser alerts"
+                    : "Enable browser alerts"
+                }
+              >
+                {browserAlertsEnabled ? (
+                  <Bell className="size-4 text-[#1f5e48]" />
+                ) : (
+                  <BellOff className="size-4 text-muted-foreground" />
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
                 size="sm"
                 onClick={handleRefresh}
                 disabled={refreshBusy}
@@ -412,7 +678,19 @@ export function DashboardShell({
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">{children}</main>
+        <main className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+          {topBanner && dismissedBannerKey !== topBanner.key && (
+            <NotificationBanner
+              tone={topBanner.tone}
+              title={topBanner.title}
+              description={topBanner.description}
+              actionLabel={topBanner.actionLabel}
+              onAction={topBanner.onAction}
+              onDismiss={() => setDismissedBannerKey(topBanner.key)}
+            />
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

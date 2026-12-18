@@ -66,6 +66,7 @@ const joinPublicQueue = async (publicId: string, input: JoinQueueInput) => {
     queueId: queue.id,
     patientName: input.patientName,
     patientPhone: input.patientPhone,
+    patientEmail: input.patientEmail,
     source: "walk_in",
   });
 

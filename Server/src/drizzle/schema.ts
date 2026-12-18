@@ -133,6 +133,7 @@ export const tokens = pgTable(
     tokenNumber: integer().notNull(),
     patientName: text().notNull(),
     patientPhone: text().notNull(),
+    patientEmail: text(),
     status: tokenStatusEnum().notNull().default("waiting"),
     source: tokenSourceEnum().notNull().default("walk_in"),
     isPriority: boolean().notNull().default(false),

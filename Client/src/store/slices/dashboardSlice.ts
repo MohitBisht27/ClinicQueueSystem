@@ -12,6 +12,7 @@ import type {
   CreateStaffPayload,
   CreateStaffTokenPayload,
   DoctorSummary,
+  NotificationDelivery,
   QueueListItem,
   QueueStatus,
   QueueTokenRecord,
@@ -273,7 +274,7 @@ export const callNextQueueToken = createAsyncThunk<
 );
 
 export const performTokenAction = createAsyncThunk<
-  { queueId: number; token: QueueTokenRecord },
+  { queueId: number; token: QueueTokenRecord; delivery?: NotificationDelivery },
   {
     queueId: number;
     tokenPublicId: string;
@@ -293,7 +294,11 @@ export const performTokenAction = createAsyncThunk<
       } as const;
       const res = await actionMap[action](queueId, tokenPublicId);
       await dispatch(fetchQueueTokens(queueId));
-      return { queueId, token: res.data.token };
+      return {
+        queueId,
+        token: res.data.token,
+        delivery: res.data.delivery,
+      };
     } catch (error) {
       return rejectWithValue(extractApiError(error));
     }

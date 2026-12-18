@@ -137,14 +137,14 @@ const markQueueTokenNotifiedController: RequestHandler<{
   id: string;
   tokenPublicId: string;
 }> = asyncHandler(async (req, res) => {
-  const token = await markQueueTokenNotified(
+  const { token, delivery } = await markQueueTokenNotified(
     getAuthUser(req),
     parsePositiveIntParam(req.params.id),
     getParamString(req.params.tokenPublicId),
   );
   res
     .status(200)
-    .json(new ApiResponse(200, { token }, "Token marked notified"));
+    .json(new ApiResponse(200, { token, delivery }, "Token marked notified"));
 });
 
 const markQueueTokenNoShowController: RequestHandler<{

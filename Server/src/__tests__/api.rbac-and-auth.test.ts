@@ -253,6 +253,7 @@ describe("API Option-1 RBAC, Phone Normalization & Password Governance", () => {
       .send({
         patientName: "Walkin Patient One",
         patientPhone: "9876500010",
+        patientEmail: `walkin-one-${uniqueTag}@clinic-test.local`,
         source: "appointment",
         isPriority: true,
       })
@@ -317,12 +318,32 @@ describe("API Option-1 RBAC, Phone Normalization & Password Governance", () => {
       .set("Authorization", `Bearer ${doctorAToken}`)
       .expect(404);
 
-    // Doctor A calls next & completes own queue token
+    // Doctor A calls next, marks notified, & completes own queue token
     const nextRes = await request(app)
       .post(`/api/queues/${doctorAQueueId}/next`)
       .set("Authorization", `Bearer ${doctorAToken}`)
       .expect(200);
     expect(nextRes.body.data.token.status).toBe("called");
+
+    const notifyRes = await request(app)
+      .patch(
+        `/api/queues/${doctorAQueueId}/tokens/${doctorATokenPublicId}/notified`,
+      )
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .expect(200);
+    expect(notifyRes.body.data.token.notifiedAt).toBeTruthy();
+    expect(notifyRes.body.data.delivery).toBeDefined();
+    expect(["email", "none"]).toContain(notifyRes.body.data.delivery.channel);
+
+    const publicTrackerRes = await request(app)
+      .get(`/api/public/tokens/${doctorATokenPublicId}`)
+      .expect(200);
+    expect(publicTrackerRes.body.data.token.notifiedAt).toBeTruthy();
+    expect(publicTrackerRes.body.data.token.doctorName).toBe("Dr. Alpha");
+    expect(publicTrackerRes.body.data.token.clinicName).toContain("Test Clinic A");
+    expect(publicTrackerRes.body.data.token.patientName).toBeUndefined();
+    expect(publicTrackerRes.body.data.token.patientPhone).toBeUndefined();
+    expect(publicTrackerRes.body.data.token.patientEmail).toBeUndefined();
 
     const doneRes = await request(app)
       .patch(`/api/queues/${doctorAQueueId}/tokens/${doctorATokenPublicId}/complete`)

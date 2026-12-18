@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Activity,
   AlertCircle,
+  Bell,
+  BellOff,
   CheckCircle2,
   Clock,
   MapPin,
   RefreshCw,
   Stethoscope,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { useNavigate, useParams } from "react-router-dom";
@@ -27,7 +31,18 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NotificationBanner } from "@/components/ui/NotificationBanner";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  getBrowserAlertsEnabled,
+  getSoundAlertsEnabled,
+  playTurnChime,
+  requestBrowserNotificationPermission,
+  setBrowserAlertsEnabled,
+  setSoundAlertsEnabled,
+  showBrowserNotification,
+} from "@/lib/alerts";
+import { formatTime } from "@/lib/formatters";
 import {
   joinPublicQueueFormSchema,
   type JoinPublicQueueFormValues,
@@ -49,7 +64,7 @@ export function PublicQueueJoinPage() {
 
   const form = useForm<JoinPublicQueueFormValues>({
     resolver: zodResolver(joinPublicQueueFormSchema),
-    defaultValues: { patientName: "", patientPhone: "" },
+    defaultValues: { patientName: "", patientPhone: "", patientEmail: "" },
   });
 
   const loadQueue = useCallback(async () => {
@@ -74,7 +89,11 @@ export function PublicQueueJoinPage() {
     if (!publicId) return;
     setSubmitError(null);
     try {
-      const res = await publicQueueApi.joinPublicQueue(publicId, values);
+      const cleanedEmail = values.patientEmail?.trim();
+      const res = await publicQueueApi.joinPublicQueue(publicId, {
+        ...values,
+        patientEmail: cleanedEmail ? cleanedEmail : undefined,
+      });
       toast.success(`Token #${res.data.token.tokenNumber} issued`);
       navigate(`/t/${res.data.token.publicId}`, { replace: true });
     } catch (err) {
@@ -189,6 +208,26 @@ export function PublicQueueJoinPage() {
                       )}
                     </div>
 
+                    <div className="space-y-1.5">
+                      <Label htmlFor="join-email">
+                        Email{" "}
+                        <span className="text-xs text-muted-foreground">
+                          (optional, for turn alerts)
+                        </span>
+                      </Label>
+                      <Input
+                        id="join-email"
+                        type="email"
+                        placeholder="you@example.com"
+                        {...form.register("patientEmail")}
+                      />
+                      {form.formState.errors.patientEmail && (
+                        <p className="text-xs text-destructive">
+                          {form.formState.errors.patientEmail.message}
+                        </p>
+                      )}
+                    </div>
+
                     <Button
                       type="submit"
                       className="w-full"
@@ -232,6 +271,28 @@ export function PublicTokenTrackerPage() {
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<ApiErrorPayload | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
+    getSoundAlertsEnabled(true),
+  );
+  const [browserAlertsEnabled, setBrowserAlertsState] = useState<boolean>(() =>
+    getBrowserAlertsEnabled(),
+  );
+
+  const prevSnapshotRef = useRef<{
+    status?: PublicTokenStatus["status"];
+    position?: number | null;
+    notifiedAt?: string | null;
+  } | null>(null);
+
+  const triggerTurnAlerts = useCallback(
+    (title: string, body: string, tag: string) => {
+      if (soundEnabled) {
+        void playTurnChime();
+      }
+      showBrowserNotification(title, body, tag);
+    },
+    [soundEnabled],
+  );
 
   const fetchToken = useCallback(
     async (manual = false) => {
@@ -241,7 +302,47 @@ export function PublicTokenTrackerPage() {
       }
       try {
         const res = await publicQueueApi.getPublicToken(publicId);
-        setToken(res.data.token);
+        const nextToken = res.data.token;
+        const prev = prevSnapshotRef.current;
+
+        if (prev) {
+          if (prev.status !== "called" && nextToken.status === "called") {
+            triggerTurnAlerts(
+              `Token #${nextToken.tokenNumber} Called`,
+              `${nextToken.doctorName ? `${nextToken.doctorName} · ` : ""}Please proceed to the consultation room.`,
+              `turn-called-${nextToken.publicId}`,
+            );
+          } else if (!prev.notifiedAt && nextToken.notifiedAt) {
+            triggerTurnAlerts(
+              `Clinic Notified Token #${nextToken.tokenNumber}`,
+              `${nextToken.clinicName ?? "Clinic"} sent a turn alert. Please proceed now.`,
+              `turn-notified-${nextToken.publicId}`,
+            );
+          } else if (
+            nextToken.status === "waiting" &&
+            nextToken.position === 1 &&
+            prev.position !== 1
+          ) {
+            triggerTurnAlerts(
+              `You're Next — Token #${nextToken.tokenNumber}`,
+              "Please be ready near the consultation room.",
+              `turn-next-${nextToken.publicId}`,
+            );
+          }
+        } else if (nextToken.status === "called") {
+          triggerTurnAlerts(
+            `Token #${nextToken.tokenNumber} Is Being Called`,
+            `${nextToken.doctorName ? `${nextToken.doctorName} · ` : ""}Please proceed to the consultation room.`,
+            `turn-called-${nextToken.publicId}`,
+          );
+        }
+
+        prevSnapshotRef.current = {
+          status: nextToken.status,
+          position: nextToken.position,
+          notifiedAt: nextToken.notifiedAt,
+        };
+        setToken(nextToken);
         setError(null);
       } catch (err) {
         setError(extractApiError(err));
@@ -252,8 +353,40 @@ export function PublicTokenTrackerPage() {
         }
       }
     },
-    [publicId],
+    [publicId, triggerTurnAlerts],
   );
+
+  const toggleSoundAlerts = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setSoundAlertsEnabled(next);
+    if (next) {
+      void playTurnChime();
+      toast.success("Turn sound chime enabled");
+    } else {
+      toast.success("Turn sound chime muted");
+    }
+  };
+
+  const toggleBrowserAlerts = async () => {
+    if (browserAlertsEnabled) {
+      setBrowserAlertsState(false);
+      setBrowserAlertsEnabled(false);
+      toast.success("Browser alerts disabled");
+      return;
+    }
+
+    const permission = await requestBrowserNotificationPermission();
+    if (permission === "granted") {
+      setBrowserAlertsState(true);
+      toast.success("Browser alerts enabled for your turn");
+    } else if (permission === "unsupported") {
+      toast.error("Browser notifications are not supported on this device");
+    } else {
+      setBrowserAlertsState(false);
+      toast.error("Please allow browser notifications to receive turn alerts");
+    }
+  };
 
   useEffect(() => {
     void fetchToken();
@@ -295,86 +428,170 @@ export function PublicTokenTrackerPage() {
           </Card>
         ) : (
           token && (
-            <Card className="border-[#dce7e2] text-center">
-              <CardHeader>
-                <div className="flex justify-center">
-                  <Badge variant={token.status}>
-                    {TOKEN_STATUS_LABELS[token.status]}
-                  </Badge>
-                </div>
-                <CardTitle className="pt-3 text-5xl font-extrabold tabular-nums text-[#1e3f35]">
-                  #{token.tokenNumber}
-                </CardTitle>
-                <CardDescription>
-                  {token.status === "done"
-                    ? "Visit completed · No longer in the queue"
-                    : isTerminal
-                      ? "Token closed · No longer in the active queue"
-                      : "Auto-refreshes every 10 seconds"}
-                </CardDescription>
-              </CardHeader>
+            <>
+              {token.status === "called" && (
+                <NotificationBanner
+                  tone="turn"
+                  title={`It's Your Turn! Token #${token.tokenNumber}`}
+                  description={
+                    token.notifiedAt
+                      ? `Turn alert sent at ${formatTime(token.notifiedAt)} · Please head to ${token.doctorName ?? "the consultation room"}.`
+                      : `Please head to ${token.doctorName ?? "the doctor's consultation room"} now.`
+                  }
+                />
+              )}
 
-              <CardContent className="space-y-4">
-                {token.status === "waiting" &&
-                  typeof token.position === "number" && (
-                    <div className="rounded-xl bg-[#f4f8f6] p-4">
-                      <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                        <Clock className="size-3.5" />
-                        Current Position in Queue
+              {token.status === "waiting" && token.position === 1 && (
+                <NotificationBanner
+                  tone="info"
+                  title="You Are Next in Line"
+                  description={`Keep this page open${token.doctorName ? ` for ${token.doctorName}` : ""} — you will be called next.`}
+                />
+              )}
+
+              {token.status === "waiting" &&
+                token.queueStatus === "paused" && (
+                  <NotificationBanner
+                    tone="warning"
+                    title="Queue Temporarily Paused"
+                    description="The doctor has paused consultations briefly. Your token stays active."
+                  />
+                )}
+
+              <Card className="border-[#dce7e2] text-center">
+                <CardHeader>
+                  {token.clinicName && (
+                    <div className="mb-1 space-y-0.5 text-center">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                        {token.clinicName}
                       </p>
-                      <p className="mt-1 text-2xl font-bold tabular-nums text-primary">
-                        #{token.position}
+                      {token.doctorName && (
+                        <p className="text-xs text-muted-foreground">
+                          {token.doctorName}
+                          {token.specialization
+                            ? ` · ${token.specialization}`
+                            : ""}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex justify-center">
+                    <Badge variant={token.status}>
+                      {TOKEN_STATUS_LABELS[token.status]}
+                    </Badge>
+                  </div>
+                  <CardTitle className="pt-3 text-5xl font-extrabold tabular-nums text-[#1e3f35]">
+                    #{token.tokenNumber}
+                  </CardTitle>
+                  <CardDescription>
+                    {token.status === "done"
+                      ? "Visit completed · No longer in the queue"
+                      : isTerminal
+                        ? "Token closed · No longer in the active queue"
+                        : "Auto-refreshes every 10 seconds"}
+                  </CardDescription>
+                </CardHeader>
+
+                <CardContent className="space-y-4">
+                  {!isTerminal && (
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Button
+                        type="button"
+                        variant={soundEnabled ? "secondary" : "outline"}
+                        size="sm"
+                        onClick={toggleSoundAlerts}
+                      >
+                        {soundEnabled ? (
+                          <Volume2 className="size-3.5 text-[#1f5e48]" />
+                        ) : (
+                          <VolumeX className="size-3.5" />
+                        )}
+                        {soundEnabled ? "Sound On" : "Sound Off"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={browserAlertsEnabled ? "secondary" : "outline"}
+                        size="sm"
+                        onClick={() => void toggleBrowserAlerts()}
+                      >
+                        {browserAlertsEnabled ? (
+                          <Bell className="size-3.5 text-[#1f5e48]" />
+                        ) : (
+                          <BellOff className="size-3.5" />
+                        )}
+                        {browserAlertsEnabled
+                          ? "Browser Alerts On"
+                          : "Enable Browser Alerts"}
+                      </Button>
+                    </div>
+                  )}
+
+                  {token.status === "waiting" &&
+                    typeof token.position === "number" && (
+                      <div className="rounded-xl bg-[#f4f8f6] p-4">
+                        <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+                          <Clock className="size-3.5" />
+                          Current Position in Queue
+                        </p>
+                        <p className="mt-1 text-2xl font-bold tabular-nums text-primary">
+                          #{token.position}
+                        </p>
+                      </div>
+                    )}
+
+                  {token.status === "called" && (
+                    <div className="rounded-xl border border-[#b7e268] bg-[#f4fce3] p-4 text-sm font-medium text-[#1d3b14]">
+                      <Activity className="mx-auto mb-1 size-5" />
+                      Your token has been called. Please head to the doctor&apos;s
+                      room.
+                      {token.notifiedAt && (
+                        <p className="mt-1 text-xs font-normal text-[#2c5e19]">
+                          Alert dispatched at {formatTime(token.notifiedAt)}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {token.status === "done" && (
+                    <div className="rounded-xl border border-[#b9e2cf] bg-[#e5f5ed] p-4 text-sm text-[#1f5e48]">
+                      <CheckCircle2 className="mx-auto mb-1.5 size-5" />
+                      <p className="font-semibold">Consultation Completed</p>
+                      <p className="mt-1 text-xs">
+                        Your visit is finished and token #{token.tokenNumber} has
+                        been removed from the active queue.
                       </p>
                     </div>
                   )}
 
-                {token.status === "called" && (
-                  <div className="rounded-xl border border-[#b7e268] bg-[#f4fce3] p-4 text-sm font-medium text-[#1d3b14]">
-                    <Activity className="mx-auto mb-1 size-5" />
-                    Your token has been called. Please head to the doctor&apos;s
-                    room.
-                  </div>
-                )}
+                  {(token.status === "skipped" ||
+                    token.status === "cancelled" ||
+                    token.status === "no_show") && (
+                    <div className="rounded-xl border border-[#f3d49b] bg-[#fef9ee] p-4 text-sm text-[#7a4b0b]">
+                      <AlertCircle className="mx-auto mb-1.5 size-5" />
+                      <p className="font-semibold">
+                        Token {TOKEN_STATUS_LABELS[token.status]}
+                      </p>
+                      <p className="mt-1 text-xs">
+                        This token is no longer active in the queue. Please
+                        contact reception if you need assistance.
+                      </p>
+                    </div>
+                  )}
 
-                {token.status === "done" && (
-                  <div className="rounded-xl border border-[#b9e2cf] bg-[#e5f5ed] p-4 text-sm text-[#1f5e48]">
-                    <CheckCircle2 className="mx-auto mb-1.5 size-5" />
-                    <p className="font-semibold">Consultation Completed</p>
-                    <p className="mt-1 text-xs">
-                      Your visit is finished and token #{token.tokenNumber} has
-                      been removed from the active queue.
-                    </p>
-                  </div>
-                )}
-
-                {(token.status === "skipped" ||
-                  token.status === "cancelled" ||
-                  token.status === "no_show") && (
-                  <div className="rounded-xl border border-[#f3d49b] bg-[#fef9ee] p-4 text-sm text-[#7a4b0b]">
-                    <AlertCircle className="mx-auto mb-1.5 size-5" />
-                    <p className="font-semibold">
-                      Token {TOKEN_STATUS_LABELS[token.status]}
-                    </p>
-                    <p className="mt-1 text-xs">
-                      This token is no longer active in the queue. Please
-                      contact reception if you need assistance.
-                    </p>
-                  </div>
-                )}
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={isRefreshing}
-                  onClick={() => void fetchToken(true)}
-                >
-                  <RefreshCw
-                    className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`}
-                  />
-                  {isRefreshing ? "Refreshing..." : "Refresh Now"}
-                </Button>
-              </CardContent>
-            </Card>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={isRefreshing}
+                    onClick={() => void fetchToken(true)}
+                  >
+                    <RefreshCw
+                      className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`}
+                    />
+                    {isRefreshing ? "Refreshing..." : "Refresh Now"}
+                  </Button>
+                </CardContent>
+              </Card>
+            </>
           )
         )}
       </div>

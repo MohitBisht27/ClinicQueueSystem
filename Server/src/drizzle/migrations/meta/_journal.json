@@ -57,6 +57,13 @@
       "when": 1797620404871,
       "tag": "0007_bouncy_puma",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797621691297,
+      "tag": "0008_cynical_agent_zero",
+      "breakpoints": true
     }
   ]
 }

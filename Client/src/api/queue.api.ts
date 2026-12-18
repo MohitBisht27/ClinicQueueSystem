@@ -3,6 +3,7 @@ import type { ApiSuccessResponse } from "@/types/auth.types";
 import type {
   CreateQueuePayload,
   CreateStaffTokenPayload,
+  NotificationDelivery,
   QueueListItem,
   QueueRecord,
   QueueStatus,
@@ -21,9 +22,17 @@ const mutateToken = async (
   queueId: number,
   tokenPublicId: string,
   action: TokenAction,
-): Promise<ApiSuccessResponse<{ token: QueueTokenRecord }>> => {
+): Promise<
+  ApiSuccessResponse<{
+    token: QueueTokenRecord;
+    delivery?: NotificationDelivery;
+  }>
+> => {
   const { data } = await apiClient.patch<
-    ApiSuccessResponse<{ token: QueueTokenRecord }>
+    ApiSuccessResponse<{
+      token: QueueTokenRecord;
+      delivery?: NotificationDelivery;
+    }>
   >(`/queues/${queueId}/tokens/${tokenPublicId}/${action}`);
   return data;
 };

@@ -161,6 +161,7 @@ const createQueueToken = async (
     queueId: queue.id,
     patientName: input.patientName,
     patientPhone: input.patientPhone,
+    patientEmail: input.patientEmail,
     source: input.source,
     isPriority: input.isPriority,
   });

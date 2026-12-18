@@ -1,7 +1,9 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "../config/db.js";
-import { queues, tokens } from "../drizzle/schema.js";
+import { env } from "../config/env.js";
+import { clinics, doctors, queues, tokens } from "../drizzle/schema.js";
 import { ApiError } from "../utils/ApiError.js";
+import { sendPatientTurnEmail } from "../utils/mailer.js";
 import type { AuthUser, TokenStatus } from "../types/index.js";
 import { recordAuditLog } from "./audit.service.js";
 import { queueAccessCondition } from "./queue.service.js";
@@ -195,14 +197,20 @@ const markQueueTokenNotified = async (
   actor: AuthUser,
   queueId: number,
   tokenPublicId: string,
-) =>
-  db.transaction(async (tx) => {
+) => {
+  const txResult = await db.transaction(async (tx) => {
     const [queue] = await tx
-      .select({ id: queues.id })
+      .select({
+        id: queues.id,
+        clinicName: clinics.name,
+        doctorName: doctors.name,
+      })
       .from(queues)
+      .innerJoin(clinics, eq(clinics.id, queues.clinicId))
+      .innerJoin(doctors, eq(doctors.id, queues.doctorId))
       .where(queueAccessCondition(actor, queueId))
       .limit(1)
-      .for("update");
+      .for("update", { of: queues });
 
     if (!queue) {
       throw new ApiError(404, "Queue not found");
@@ -229,7 +237,12 @@ const markQueueTokenNotified = async (
     }
 
     if (token.notifiedAt) {
-      return toStaffToken(token);
+      return {
+        token,
+        clinicName: queue.clinicName,
+        doctorName: queue.doctorName,
+        newlyNotified: false,
+      };
     }
 
     const [updatedToken] = await tx
@@ -257,8 +270,47 @@ const markQueueTokenNotified = async (
       },
     });
 
-    return toStaffToken(updatedToken);
+    return {
+      token: updatedToken,
+      clinicName: queue.clinicName,
+      doctorName: queue.doctorName,
+      newlyNotified: true,
+    };
   });
+
+  let delivery: {
+    channel: "email" | "none";
+    delivered: boolean;
+    reason?: string;
+  };
+
+  if (!txResult.newlyNotified) {
+    delivery = {
+      channel: "none",
+      delivered: false,
+      reason: "Already notified earlier",
+    };
+  } else if (!txResult.token.patientEmail) {
+    delivery = {
+      channel: "none",
+      delivered: false,
+      reason: "No patient email provided",
+    };
+  } else {
+    delivery = await sendPatientTurnEmail({
+      toEmail: txResult.token.patientEmail,
+      clinicName: txResult.clinicName,
+      doctorName: txResult.doctorName,
+      tokenNumber: txResult.token.tokenNumber,
+      trackerUrl: `${env.CLIENT_URL}/t/${txResult.token.publicId}`,
+    });
+  }
+
+  return {
+    token: toStaffToken(txResult.token),
+    delivery,
+  };
+};
 
 const markQueueTokenNoShow = (
   actor: AuthUser,

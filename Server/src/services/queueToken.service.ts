@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, lte, or, sql } from "drizzle-orm";
 import { db } from "../config/db.js";
-import { queues, tokens } from "../drizzle/schema.js";
+import { clinics, doctors, queues, tokens } from "../drizzle/schema.js";
 import type { CreateTokenInput } from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { normalizePhone } from "../utils/phone.js";
@@ -9,6 +9,7 @@ const createToken = async ({
   queueId,
   patientName,
   patientPhone,
+  patientEmail,
   source,
   isPriority,
 }: CreateTokenInput) =>
@@ -71,6 +72,7 @@ const createToken = async ({
         tokenNumber: updatedQueue.tokenNumber,
         patientName,
         patientPhone: normalizedPhone,
+        patientEmail: patientEmail ?? null,
         source,
         isPriority,
       })
@@ -87,6 +89,8 @@ const toPublicToken = (token: typeof tokens.$inferSelect) => ({
   publicId: token.publicId,
   tokenNumber: token.tokenNumber,
   status: token.status,
+  calledAt: token.calledAt,
+  notifiedAt: token.notifiedAt,
   createdAt: token.createdAt,
 });
 
@@ -95,6 +99,7 @@ const toStaffToken = (token: typeof tokens.$inferSelect) => ({
   tokenNumber: token.tokenNumber,
   patientName: token.patientName,
   patientPhone: token.patientPhone,
+  patientEmail: token.patientEmail,
   status: token.status,
   source: token.source,
   isPriority: token.isPriority,
@@ -105,15 +110,26 @@ const toStaffToken = (token: typeof tokens.$inferSelect) => ({
 });
 
 const getPublicToken = async (publicId: string) => {
-  const [token] = await db
-    .select()
+  const [row] = await db
+    .select({
+      token: tokens,
+      clinicName: clinics.name,
+      doctorName: doctors.name,
+      specialization: doctors.specialization,
+      queueStatus: queues.status,
+    })
     .from(tokens)
+    .innerJoin(queues, eq(queues.id, tokens.queueId))
+    .innerJoin(clinics, eq(clinics.id, queues.clinicId))
+    .innerJoin(doctors, eq(doctors.id, queues.doctorId))
     .where(eq(tokens.publicId, publicId))
     .limit(1);
 
-  if (!token) {
+  if (!row) {
     throw new ApiError(404, "Token not found");
   }
+
+  const { token, clinicName, doctorName, specialization, queueStatus } = row;
 
   let position: number | null = null;
   if (token.status === "called") {
@@ -142,7 +158,14 @@ const getPublicToken = async (publicId: string) => {
     position = result?.position ?? 0;
   }
 
-  return { ...toPublicToken(token), position };
+  return {
+    ...toPublicToken(token),
+    position,
+    clinicName,
+    doctorName,
+    specialization,
+    queueStatus,
+  };
 };
 
 export { createToken, getPublicToken, toPublicToken, toStaffToken };

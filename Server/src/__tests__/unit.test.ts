@@ -7,6 +7,7 @@ import {
 } from "../services/analytics.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import { signToken, verifyToken } from "../utils/jwt.js";
+import { sendPatientTurnEmail } from "../utils/mailer.js";
 import { normalizePhone } from "../utils/phone.js";
 import { canTransitionQueueStatus } from "../utils/queueRules.js";
 import {
@@ -124,5 +125,20 @@ describe("analytics helpers", () => {
     expect(toPercentage(1, 3)).toBe(33.3);
     expect(toRoundedOneDecimal(null)).toBeNull();
     expect(toRoundedOneDecimal("12.345")).toBe(12.3);
+  });
+});
+
+describe("patient email notification helpers", () => {
+  it("dispatches or safely falls back when sending patient turn alert email", async () => {
+    const result = await sendPatientTurnEmail({
+      toEmail: "patient@clinic-test.local",
+      clinicName: "Test Clinic",
+      doctorName: "Dr. Alpha",
+      tokenNumber: 1,
+      trackerUrl: "http://localhost:5173/t/abc",
+    });
+
+    expect(result.channel).toBe("email");
+    expect(typeof result.delivered).toBe("boolean");
   });
 });

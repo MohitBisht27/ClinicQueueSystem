@@ -23,6 +23,7 @@ const logger = pino({
       "*.token",
       "*.resetToken",
       "*.patientPhone",
+      "*.patientEmail",
       "*.clinicPhone",
       "*.phone",
     ],

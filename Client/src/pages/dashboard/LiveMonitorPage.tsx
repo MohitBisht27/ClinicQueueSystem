@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
+import { getSoundAlertsEnabled, playTurnChime } from "@/lib/alerts";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   callNextQueueToken,
@@ -101,6 +102,9 @@ export function LiveMonitorPage() {
     if (!activeQueue) return;
     const result = await dispatch(callNextQueueToken(activeQueue.id));
     if (callNextQueueToken.fulfilled.match(result)) {
+      if (getSoundAlertsEnabled()) {
+        void playTurnChime();
+      }
       toast.success(
         `Called token #${result.payload.token.tokenNumber} (${result.payload.token.patientName})`,
       );
@@ -122,12 +126,27 @@ export function LiveMonitorPage() {
       }),
     );
     if (performTokenAction.fulfilled.match(result)) {
+      if (action === "notified") {
+        const delivery = result.payload.delivery;
+        if (delivery?.delivered) {
+          toast.success("Turn alert email sent to patient");
+        } else if (delivery?.channel === "none") {
+          toast.success(
+            "Patient marked notified on tracker (no email address on file)",
+          );
+        } else {
+          toast.success(
+            "Patient marked notified on tracker (email delivery unavailable)",
+          );
+        }
+        return;
+      }
+
       const labelMap = {
         skip: "Token skipped",
         complete: "Token completed",
         cancel: "Token cancelled",
         "no-show": "Marked as no-show",
-        notified: "Patient marked notified",
       } as const;
       toast.success(labelMap[action]);
     } else if (result.payload) {

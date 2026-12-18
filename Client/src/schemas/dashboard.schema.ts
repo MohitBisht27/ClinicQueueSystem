@@ -43,6 +43,11 @@ export const createStaffFormSchema = z.discriminatedUnion("role", [
 
 export type CreateStaffFormValues = z.infer<typeof createStaffFormSchema>;
 
+const optionalPatientEmailSchema = z.union([
+  emailSchema,
+  z.literal(""),
+]).optional();
+
 export const createStaffTokenFormSchema = z.object({
   patientName: z
     .string()
@@ -50,6 +55,7 @@ export const createStaffTokenFormSchema = z.object({
     .min(1, "Patient name is required")
     .max(100, "Patient name must be at most 100 characters"),
   patientPhone: phoneSchema,
+  patientEmail: optionalPatientEmailSchema,
   source: z.enum(["walk_in", "appointment"]),
   isPriority: z.boolean(),
 }) satisfies z.ZodType<CreateStaffTokenPayload>;
@@ -65,6 +71,7 @@ export const joinPublicQueueFormSchema = z.object({
     .min(1, "Patient name is required")
     .max(100, "Patient name must be at most 100 characters"),
   patientPhone: phoneSchema,
+  patientEmail: optionalPatientEmailSchema,
 }) satisfies z.ZodType<JoinPublicQueuePayload>;
 
 export type JoinPublicQueueFormValues = z.infer<
