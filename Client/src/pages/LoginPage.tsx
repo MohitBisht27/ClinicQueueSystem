@@ -94,7 +94,16 @@ export function LoginPage() {
                 disabled={isSubmitting}
               />
 
-              <div className="pt-4">
+              <div className="flex justify-end">
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-medium text-[#2d6958] underline underline-offset-4 transition-colors hover:text-[#1f4d40]"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+
+              <div className="pt-2">
                 <Button
                   type="submit"
                   size="pill"

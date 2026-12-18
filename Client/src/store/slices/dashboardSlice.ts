@@ -6,6 +6,7 @@ import { staffApi } from "@/api/staff.api";
 import { forceLogout, logoutUser } from "@/store/slices/authSlice";
 import type { ApiErrorPayload, PublicUser } from "@/types/auth.types";
 import type {
+  AdminPasswordRequestRecord,
   ClinicProfile,
   ClinicStaffDirectory,
   CreateStaffPayload,
@@ -15,6 +16,9 @@ import type {
   QueueStatus,
   QueueTokenRecord,
   QueueTokensDetail,
+  ResetStaffPasswordPayload,
+  UpdateClinicPayload,
+  UpdateStaffPayload,
 } from "@/types/dashboard.types";
 
 const OVERVIEW_STALE_MS = 10_000;
@@ -22,6 +26,7 @@ const OVERVIEW_STALE_MS = 10_000;
 interface DashboardState {
   clinic: ClinicProfile | null;
   directory: ClinicStaffDirectory | null;
+  passwordRequests: AdminPasswordRequestRecord[];
   doctors: DoctorSummary[];
   queues: QueueListItem[];
   tokensByQueueId: Record<number, QueueTokenRecord[]>;
@@ -36,6 +41,7 @@ interface DashboardState {
 const initialState: DashboardState = {
   clinic: null,
   directory: null,
+  passwordRequests: [],
   doctors: [],
   queues: [],
   tokensByQueueId: {},
@@ -51,6 +57,7 @@ export const fetchDashboardOverview = createAsyncThunk<
   {
     clinic: ClinicProfile;
     directory: ClinicStaffDirectory | null;
+    passwordRequests: AdminPasswordRequestRecord[];
     doctors: DoctorSummary[];
     queues: QueueListItem[];
     tokensByQueueId: Record<number, QueueTokenRecord[]>;
@@ -71,12 +78,14 @@ export const fetchDashboardOverview = createAsyncThunk<
       const userId = state.auth?.user?.id;
       const selectedId = state.dashboard?.selectedQueueId ?? null;
 
-      const [clinicRes, dirRes, doctorsRes, queuesRes] = await Promise.all([
-        clinicApi.getMyClinic(),
-        isAdmin ? clinicApi.getStaffDirectory() : Promise.resolve(null),
-        clinicApi.listDoctors(),
-        queueApi.listQueues(),
-      ]);
+      const [clinicRes, dirRes, pwReqRes, doctorsRes, queuesRes] =
+        await Promise.all([
+          clinicApi.getMyClinic(),
+          isAdmin ? clinicApi.getStaffDirectory() : Promise.resolve(null),
+          isAdmin ? staffApi.listPasswordRequests() : Promise.resolve(null),
+          clinicApi.listDoctors(),
+          queueApi.listQueues(),
+        ]);
 
       const todayStr = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Kolkata",
@@ -113,6 +122,7 @@ export const fetchDashboardOverview = createAsyncThunk<
       return {
         clinic: clinicRes.data.clinic,
         directory: dirRes ? dirRes.data : null,
+        passwordRequests: pwReqRes ? pwReqRes.data.requests : [],
         doctors: doctorsRes.data.doctors,
         queues: queuesRes.data.queues,
         tokensByQueueId,
@@ -290,6 +300,105 @@ export const performTokenAction = createAsyncThunk<
   },
 );
 
+export const updateClinicDetails = createAsyncThunk<
+  ClinicProfile,
+  UpdateClinicPayload,
+  { rejectValue: ApiErrorPayload }
+>("dashboard/updateClinic", async (payload, { dispatch, rejectWithValue }) => {
+  try {
+    const res = await clinicApi.updateMyClinic(payload);
+    await dispatch(fetchDashboardOverview({ force: true }));
+    return res.data.clinic;
+  } catch (error) {
+    return rejectWithValue(extractApiError(error));
+  }
+});
+
+export const updateStaffMember = createAsyncThunk<
+  PublicUser,
+  { staffId: number; payload: UpdateStaffPayload },
+  { rejectValue: ApiErrorPayload }
+>(
+  "dashboard/updateStaff",
+  async ({ staffId, payload }, { dispatch, rejectWithValue }) => {
+    try {
+      const res = await staffApi.updateStaff(staffId, payload);
+      await dispatch(fetchDashboardOverview({ force: true }));
+      return res.data.user;
+    } catch (error) {
+      return rejectWithValue(extractApiError(error));
+    }
+  },
+);
+
+export const reactivateStaffMember = createAsyncThunk<
+  PublicUser,
+  number,
+  { rejectValue: ApiErrorPayload }
+>(
+  "dashboard/reactivateStaff",
+  async (staffId, { dispatch, rejectWithValue }) => {
+    try {
+      const res = await staffApi.reactivateStaff(staffId);
+      await dispatch(fetchDashboardOverview({ force: true }));
+      return res.data.user;
+    } catch (error) {
+      return rejectWithValue(extractApiError(error));
+    }
+  },
+);
+
+export const resetStaffPassword = createAsyncThunk<
+  PublicUser,
+  { staffId: number; payload: ResetStaffPasswordPayload },
+  { rejectValue: ApiErrorPayload }
+>(
+  "dashboard/resetStaffPassword",
+  async ({ staffId, payload }, { dispatch, rejectWithValue }) => {
+    try {
+      const res = await staffApi.resetStaffPassword(staffId, payload);
+      await dispatch(fetchDashboardOverview({ force: true }));
+      return res.data.user;
+    } catch (error) {
+      return rejectWithValue(extractApiError(error));
+    }
+  },
+);
+
+export const approveStaffPasswordRequest = createAsyncThunk<
+  AdminPasswordRequestRecord,
+  { requestId: number; note?: string },
+  { rejectValue: ApiErrorPayload }
+>(
+  "dashboard/approvePasswordRequest",
+  async ({ requestId, note }, { dispatch, rejectWithValue }) => {
+    try {
+      const res = await staffApi.approvePasswordRequest(requestId, { note });
+      await dispatch(fetchDashboardOverview({ force: true }));
+      return res.data.request;
+    } catch (error) {
+      return rejectWithValue(extractApiError(error));
+    }
+  },
+);
+
+export const rejectStaffPasswordRequest = createAsyncThunk<
+  AdminPasswordRequestRecord,
+  { requestId: number; note?: string },
+  { rejectValue: ApiErrorPayload }
+>(
+  "dashboard/rejectPasswordRequest",
+  async ({ requestId, note }, { dispatch, rejectWithValue }) => {
+    try {
+      const res = await staffApi.rejectPasswordRequest(requestId, { note });
+      await dispatch(fetchDashboardOverview({ force: true }));
+      return res.data.request;
+    } catch (error) {
+      return rejectWithValue(extractApiError(error));
+    }
+  },
+);
+
 const dashboardSlice = createSlice({
   name: "dashboard",
   initialState,
@@ -311,6 +420,7 @@ const dashboardSlice = createSlice({
         state.isLoadingOverview = false;
         state.clinic = action.payload.clinic;
         state.directory = action.payload.directory;
+        state.passwordRequests = action.payload.passwordRequests;
         state.doctors = action.payload.doctors;
         state.queues = action.payload.queues;
         state.tokensByQueueId = {

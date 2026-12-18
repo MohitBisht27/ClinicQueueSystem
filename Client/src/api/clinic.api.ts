@@ -4,6 +4,7 @@ import type {
   ClinicProfile,
   ClinicStaffDirectory,
   DoctorSummary,
+  UpdateClinicPayload,
 } from "@/types/dashboard.types";
 
 export const clinicApi = {
@@ -11,6 +12,15 @@ export const clinicApi = {
     const { data } = await apiClient.get<
       ApiSuccessResponse<{ clinic: ClinicProfile }>
     >("/clinics/me");
+    return data;
+  },
+
+  async updateMyClinic(
+    payload: UpdateClinicPayload,
+  ): Promise<ApiSuccessResponse<{ clinic: ClinicProfile }>> {
+    const { data } = await apiClient.patch<
+      ApiSuccessResponse<{ clinic: ClinicProfile }>
+    >("/clinics/me", payload);
     return data;
   },
 

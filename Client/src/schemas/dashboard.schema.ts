@@ -8,6 +8,9 @@ import type {
   CreateStaffPayload,
   CreateStaffTokenPayload,
   JoinPublicQueuePayload,
+  ResetStaffPasswordPayload,
+  UpdateClinicPayload,
+  UpdateStaffPayload,
 } from "@/types/dashboard.types";
 
 export const createStaffFormSchema = z.discriminatedUnion("role", [
@@ -67,3 +70,55 @@ export const joinPublicQueueFormSchema = z.object({
 export type JoinPublicQueueFormValues = z.infer<
   typeof joinPublicQueueFormSchema
 >;
+
+export const updateClinicFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Clinic name is required")
+    .max(150, "Clinic name must be at most 150 characters"),
+  address: z
+    .string()
+    .trim()
+    .min(1, "Clinic address is required")
+    .max(300, "Clinic address must be at most 300 characters"),
+  phone: phoneSchema,
+}) satisfies z.ZodType<UpdateClinicPayload>;
+
+export type UpdateClinicFormValues = z.infer<typeof updateClinicFormSchema>;
+
+export const updateStaffFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name is required")
+    .max(100, "Name must be at most 100 characters"),
+  specialization: z
+    .string()
+    .trim()
+    .min(1, "Specialization is required")
+    .max(100, "Specialization must be at most 100 characters")
+    .optional(),
+}) satisfies z.ZodType<UpdateStaffPayload>;
+
+export type UpdateStaffFormValues = z.infer<typeof updateStaffFormSchema>;
+
+export const resetStaffPasswordFormSchema = z
+  .object({
+    newPassword: strongPasswordSchema,
+    confirmPassword: z.string().min(1, "Please confirm the password"),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+
+export type ResetStaffPasswordFormValues = z.infer<
+  typeof resetStaffPasswordFormSchema
+>;
+
+export const toResetStaffPasswordPayload = (
+  values: ResetStaffPasswordFormValues,
+): ResetStaffPasswordPayload => ({
+  newPassword: values.newPassword,
+});

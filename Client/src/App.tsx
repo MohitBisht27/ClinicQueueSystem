@@ -18,12 +18,14 @@ import { OverviewPage } from "@/pages/dashboard/OverviewPage";
 import { QueuesPage } from "@/pages/dashboard/QueuesPage";
 import { SettingsPage } from "@/pages/dashboard/SettingsPage";
 import { StaffPage } from "@/pages/dashboard/StaffPage";
+import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
 import { LoginPage } from "@/pages/LoginPage";
 import {
   PublicQueueJoinPage,
   PublicTokenTrackerPage,
 } from "@/pages/PublicQueuePages";
 import { RegisterPage } from "@/pages/RegisterPage";
+import { ResetPasswordPage } from "@/pages/ResetPasswordPage";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchCurrentUser } from "@/store/slices/authSlice";
 
@@ -48,6 +50,8 @@ function AppRoutes() {
       <Route element={<PublicOnlyRoute />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
       </Route>
 
       <Route element={<ProtectedRoute />}>

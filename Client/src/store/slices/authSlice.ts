@@ -4,6 +4,7 @@ import { extractApiError } from "@/api/axios";
 import type {
   ApiErrorPayload,
   AuthSessionData,
+  ChangePasswordPayload,
   CurrentUserData,
   LoginPayload,
   PublicUser,
@@ -75,6 +76,19 @@ export const logoutUser = createAsyncThunk<void, void>(
     }
   },
 );
+
+export const changeUserPassword = createAsyncThunk<
+  AuthSessionData,
+  ChangePasswordPayload,
+  { rejectValue: ApiErrorPayload }
+>("auth/changePassword", async (payload, { rejectWithValue }) => {
+  try {
+    const response = await authApi.changePassword(payload);
+    return response.data;
+  } catch (error) {
+    return rejectWithValue(extractApiError(error));
+  }
+});
 
 const authSlice = createSlice({
   name: "auth",
@@ -163,6 +177,10 @@ const authSlice = createSlice({
         state.status = "idle";
         state.isBootstrapping = false;
         state.error = null;
+      })
+      .addCase(changeUserPassword.fulfilled, (state, action) => {
+        state.token = action.payload.token;
+        state.user = action.payload.user;
       });
   },
 });

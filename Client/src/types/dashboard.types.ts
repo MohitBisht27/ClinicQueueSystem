@@ -1,4 +1,8 @@
-import type { PublicUser } from "@/types/auth.types";
+import type {
+  PasswordRequestRecord,
+  PublicUser,
+  UserRole,
+} from "@/types/auth.types";
 
 export type QueueStatus = "open" | "paused" | "closed";
 export type TokenStatus =
@@ -137,4 +141,30 @@ export interface PublicTokenStatus {
 export interface JoinPublicQueuePayload {
   patientName: string;
   patientPhone: string;
+}
+
+export interface UpdateClinicPayload {
+  name: string;
+  address: string;
+  phone: string;
+}
+
+export interface UpdateStaffPayload {
+  name: string;
+  specialization?: string;
+}
+
+export interface ResetStaffPasswordPayload {
+  newPassword: string;
+}
+
+export interface ReviewPasswordRequestPayload {
+  note?: string;
+}
+
+export interface AdminPasswordRequestRecord extends PasswordRequestRecord {
+  userId: number;
+  staffName: string;
+  staffEmail: string;
+  staffRole: UserRole;
 }

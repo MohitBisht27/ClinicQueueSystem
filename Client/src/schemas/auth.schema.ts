@@ -1,5 +1,10 @@
 import { z } from "zod";
-import type { LoginPayload, RegisterPayload } from "@/types/auth.types";
+import type {
+  CreatePasswordRequestPayload,
+  ForgotPasswordPayload,
+  LoginPayload,
+  RegisterPayload,
+} from "@/types/auth.types";
 
 const getUtf8ByteLength = (value: string): number =>
   new TextEncoder().encode(value).length;
@@ -74,8 +79,55 @@ export const registerFormSchema = z
     path: ["confirmPassword"],
   });
 
+export const changePasswordFormSchema = z
+  .object({
+    currentPassword: loginPasswordSchema,
+    newPassword: strongPasswordSchema,
+    confirmPassword: z.string().min(1, "Please confirm your new password"),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "New passwords do not match",
+    path: ["confirmPassword"],
+  })
+  .refine((data) => data.currentPassword !== data.newPassword, {
+    message: "New password must differ from current password",
+    path: ["newPassword"],
+  });
+
+export const forgotPasswordFormSchema = z.object({
+  email: emailSchema,
+}) satisfies z.ZodType<ForgotPasswordPayload>;
+
+export const resetPasswordFormSchema = z
+  .object({
+    token: z
+      .string()
+      .trim()
+      .regex(/^[a-f0-9]{64}$/i, "Enter a valid 64-character reset token"),
+    newPassword: strongPasswordSchema,
+    confirmPassword: z.string().min(1, "Please confirm your new password"),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  });
+
+export const createPasswordRequestFormSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .max(300, "Reason must be at most 300 characters")
+    .optional(),
+}) satisfies z.ZodType<CreatePasswordRequestPayload>;
+
 export type LoginFormValues = z.infer<typeof loginFormSchema>;
 export type RegisterFormValues = z.infer<typeof registerFormSchema>;
+export type ChangePasswordFormValues = z.infer<typeof changePasswordFormSchema>;
+export type ForgotPasswordFormValues = z.infer<typeof forgotPasswordFormSchema>;
+export type ResetPasswordFormValues = z.infer<typeof resetPasswordFormSchema>;
+export type CreatePasswordRequestFormValues = z.infer<
+  typeof createPasswordRequestFormSchema
+>;
 
 export const toRegisterPayload = (
   values: RegisterFormValues,

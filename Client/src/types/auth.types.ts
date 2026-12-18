@@ -1,4 +1,10 @@
 export type UserRole = "admin" | "receptionist" | "doctor";
+export type PasswordRequestType = "change_permission" | "forgot_password";
+export type PasswordRequestStatus =
+  | "pending"
+  | "approved"
+  | "completed"
+  | "rejected";
 
 export interface PublicUser {
   id: number;
@@ -22,6 +28,36 @@ export interface RegisterPayload {
   clinicName: string;
   clinicAddress: string;
   clinicPhone: string;
+}
+
+export interface ChangePasswordPayload {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface ForgotPasswordPayload {
+  email: string;
+}
+
+export interface ResetPasswordPayload {
+  token: string;
+  newPassword: string;
+}
+
+export interface CreatePasswordRequestPayload {
+  reason?: string;
+}
+
+export interface PasswordRequestRecord {
+  id: number;
+  requestType: PasswordRequestType;
+  status: PasswordRequestStatus;
+  reason: string | null;
+  reviewNote: string | null;
+  approvedExpiresAt: string | null;
+  reviewedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
 }
 
 export interface AuthSessionData {

@@ -109,10 +109,16 @@ export function DashboardShell({
   const user = useAppSelector((state) => state.auth.user);
   const status = useAppSelector((state) => state.auth.status);
   const clinic = useAppSelector((state) => state.dashboard.clinic);
+  const passwordRequests = useAppSelector(
+    (state) => state.dashboard.passwordRequests,
+  );
   const isLoadingOverview = useAppSelector(
     (state) => state.dashboard.isLoadingOverview,
   );
   const lastSyncedAt = useAppSelector((state) => state.dashboard.lastSyncedAt);
+  const pendingPasswordCount = passwordRequests.filter(
+    (r) => r.status === "pending",
+  ).length;
 
   const visibleNav = NAV_ITEMS.filter((item) =>
     user ? item.roles.includes(user.role) : false,
@@ -254,6 +260,13 @@ export function DashboardShell({
                     Soon
                   </span>
                 )}
+                {!collapsed &&
+                  item.to === "/staff" &&
+                  pendingPasswordCount > 0 && (
+                    <span className="rounded-full bg-[#fef6e6] px-2 py-0.5 text-[10px] font-semibold text-[#945a0c] border border-[#f3d49b]">
+                      {pendingPasswordCount}
+                    </span>
+                  )}
               </NavLink>
             );
           })}
