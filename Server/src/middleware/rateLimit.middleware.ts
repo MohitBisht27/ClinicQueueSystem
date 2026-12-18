@@ -47,10 +47,24 @@ const publicTokenStatusRateLimiter = createRateLimiter({
   message: "Too many token status requests, please slow down",
 });
 
+const forgotPasswordRateLimiter = createRateLimiter({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 5,
+  message: "Too many password reset requests, please try again later",
+});
+
+const resetPasswordRateLimiter = createRateLimiter({
+  windowMs: FIFTEEN_MINUTES_MS,
+  limit: 10,
+  message: "Too many password reset attempts, please try again later",
+});
+
 export {
   apiRateLimiter,
+  forgotPasswordRateLimiter,
   loginRateLimiter,
   publicQueueJoinRateLimiter,
   publicTokenStatusRateLimiter,
   registerRateLimiter,
+  resetPasswordRateLimiter,
 };

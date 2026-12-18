@@ -16,6 +16,16 @@ import {
 } from "drizzle-orm/pg-core";
 
 export const roleEnum = pgEnum("role", ["admin", "receptionist", "doctor"]);
+export const passwordRequestTypeEnum = pgEnum("password_request_type", [
+  "change_permission",
+  "forgot_password",
+]);
+export const passwordRequestStatusEnum = pgEnum("password_request_status", [
+  "pending",
+  "approved",
+  "completed",
+  "rejected",
+]);
 export const queueStatusEnum = pgEnum("queue_status", [
   "open",
   "paused",
@@ -133,6 +143,56 @@ export const tokens = pgTable(
       table.queueId,
       table.status,
       table.tokenNumber,
+    ),
+  ],
+);
+
+export const passwordResetTokens = pgTable(
+  "password_reset_tokens",
+  {
+    id: serial().primaryKey(),
+    userId: integer()
+      .notNull()
+      .references(() => users.id),
+    tokenHash: text().notNull().unique(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    usedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("password_reset_tokens_user_idx").on(table.userId),
+    index("password_reset_tokens_expires_idx").on(table.expiresAt),
+  ],
+);
+
+export const passwordChangeRequests = pgTable(
+  "password_change_requests",
+  {
+    id: serial().primaryKey(),
+    clinicId: integer()
+      .notNull()
+      .references(() => clinics.id),
+    userId: integer()
+      .notNull()
+      .references(() => users.id),
+    requestType: passwordRequestTypeEnum().notNull(),
+    status: passwordRequestStatusEnum().notNull().default("pending"),
+    reason: text(),
+    reviewedByUserId: integer().references(() => users.id),
+    reviewNote: text(),
+    approvedExpiresAt: timestamp({ withTimezone: true }),
+    reviewedAt: timestamp({ withTimezone: true }),
+    completedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("password_change_requests_clinic_status_idx").on(
+      table.clinicId,
+      table.status,
+    ),
+    index("password_change_requests_user_status_idx").on(
+      table.userId,
+      table.status,
     ),
   ],
 );

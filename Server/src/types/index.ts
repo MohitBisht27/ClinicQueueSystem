@@ -1,7 +1,14 @@
 export type {
   AuthUser,
+  ChangePasswordInput,
+  CreatePasswordRequestInput,
+  ForgotPasswordInput,
   LoginInput,
+  PasswordRequestStatus,
+  PasswordRequestType,
   RegisterInput,
+  ResetPasswordInput,
+  ReviewPasswordRequestInput,
   TokenPayload,
   UserRole,
 } from "./auth.types.js";
@@ -16,4 +23,10 @@ export type {
   TokenStatus,
   UpdateQueueStatusInput,
 } from "./queue.types.js";
-export type { StaffInput, StaffRole } from "./staff.types.js";
+export type {
+  ResetStaffPasswordInput,
+  StaffInput,
+  StaffRole,
+  UpdateClinicInput,
+  UpdateStaffInput,
+} from "./staff.types.js";

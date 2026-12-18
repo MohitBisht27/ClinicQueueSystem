@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "../config/db.js";
 import { clinics, doctors, users } from "../drizzle/schema.js";
+import type { UpdateClinicInput } from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { publicUser } from "../utils/publicUser.js";
 
@@ -70,4 +71,22 @@ const getClinicStaffDirectory = async (clinicId: number) => {
   };
 };
 
-export { getClinic, getClinicStaffDirectory };
+const updateClinic = async (clinicId: number, input: UpdateClinicInput) => {
+  const [updatedClinic] = await db
+    .update(clinics)
+    .set({
+      name: input.name,
+      address: input.address,
+      phone: input.phone,
+    })
+    .where(eq(clinics.id, clinicId))
+    .returning();
+
+  if (!updatedClinic) {
+    throw new ApiError(404, "Clinic not found");
+  }
+
+  return updatedClinic;
+};
+
+export { getClinic, getClinicStaffDirectory, updateClinic };

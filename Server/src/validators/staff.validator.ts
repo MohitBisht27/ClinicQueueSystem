@@ -1,5 +1,11 @@
 import { z } from "zod";
-import type { StaffInput } from "../types/index.js";
+import { passwordRequestStatusEnum } from "../drizzle/schema.js";
+import type {
+  ResetStaffPasswordInput,
+  ReviewPasswordRequestInput,
+  StaffInput,
+  UpdateStaffInput,
+} from "../types/index.js";
 import {
   emailSchema,
   strongPasswordSchema,
@@ -38,4 +44,41 @@ const staffIdParamsSchema = z.object({
     .refine((value) => Number.isSafeInteger(Number(value))),
 });
 
-export { staffIdParamsSchema, staffSchema };
+const updateStaffSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name is required")
+    .max(100, "Name must be at most 100 characters"),
+  specialization: z
+    .string()
+    .trim()
+    .min(1, "Specialization is required")
+    .max(100, "Specialization must be at most 100 characters")
+    .optional(),
+}) satisfies z.ZodType<UpdateStaffInput>;
+
+const resetStaffPasswordSchema = z.object({
+  newPassword: strongPasswordSchema,
+}) satisfies z.ZodType<ResetStaffPasswordInput>;
+
+const reviewPasswordRequestSchema = z.object({
+  note: z
+    .string()
+    .trim()
+    .max(300, "Note must be at most 300 characters")
+    .optional(),
+}) satisfies z.ZodType<ReviewPasswordRequestInput>;
+
+const listPasswordRequestsQuerySchema = z.object({
+  status: z.enum(passwordRequestStatusEnum.enumValues).optional(),
+});
+
+export {
+  listPasswordRequestsQuerySchema,
+  resetStaffPasswordSchema,
+  reviewPasswordRequestSchema,
+  staffIdParamsSchema,
+  staffSchema,
+  updateStaffSchema,
+};

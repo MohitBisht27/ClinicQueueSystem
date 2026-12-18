@@ -55,6 +55,17 @@ const envSchema = z.object({
     }, "must be an HTTP(S) origin without a path"),
   DB_SSL: z.enum(["true", "false"]).optional(),
   COOKIE_SAME_SITE: z.enum(["lax", "strict", "none"]).default("lax"),
+  RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().min(5).max(60).default(15),
+  MAIL_FROM: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value ? value : undefined)),
+  RESEND_API_KEY: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value ? value : undefined)),
 }).refine(
   (data) =>
     data.COOKIE_SAME_SITE !== "none" || data.NODE_ENV === "production",

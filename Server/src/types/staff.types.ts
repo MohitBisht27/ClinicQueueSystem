@@ -14,3 +14,18 @@ export type StaffInput =
       role: "doctor";
       specialization: string;
     };
+
+export type UpdateClinicInput = {
+  name: string;
+  address: string;
+  phone: string;
+};
+
+export type UpdateStaffInput = {
+  name: string;
+  specialization?: string;
+};
+
+export type ResetStaffPasswordInput = {
+  newPassword: string;
+};

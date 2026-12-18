@@ -1,5 +1,12 @@
 import { z } from "zod";
-import type { LoginInput, RegisterInput } from "../types/index.js";
+import type {
+  ChangePasswordInput,
+  CreatePasswordRequestInput,
+  ForgotPasswordInput,
+  LoginInput,
+  RegisterInput,
+  ResetPasswordInput,
+} from "../types/index.js";
 import {
   emailSchema,
   phoneSchema,
@@ -41,4 +48,37 @@ const loginSchema = z.object({
   password: loginPasswordSchema,
 }) satisfies z.ZodType<LoginInput>;
 
-export { loginSchema, registerSchema };
+const changePasswordSchema = z.object({
+  currentPassword: loginPasswordSchema,
+  newPassword: strongPasswordSchema,
+}) satisfies z.ZodType<ChangePasswordInput>;
+
+const forgotPasswordSchema = z.object({
+  email: emailSchema,
+}) satisfies z.ZodType<ForgotPasswordInput>;
+
+const resetPasswordSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .regex(/^[a-f0-9]{64}$/i, "Invalid or malformed password reset token"),
+  newPassword: strongPasswordSchema,
+}) satisfies z.ZodType<ResetPasswordInput>;
+
+const createPasswordRequestSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(1, "Reason cannot be empty")
+    .max(300, "Reason must be at most 300 characters")
+    .optional(),
+}) satisfies z.ZodType<CreatePasswordRequestInput>;
+
+export {
+  changePasswordSchema,
+  createPasswordRequestSchema,
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+};
