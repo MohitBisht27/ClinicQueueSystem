@@ -1,6 +1,8 @@
 import apiClient from "@/api/axios";
 import type { ApiSuccessResponse } from "@/types/auth.types";
 import type {
+  AnalyticsRange,
+  ClinicAnalyticsReport,
   ClinicProfile,
   ClinicStaffDirectory,
   DoctorSummary,
@@ -38,6 +40,15 @@ export const clinicApi = {
     const { data } = await apiClient.get<
       ApiSuccessResponse<{ doctors: DoctorSummary[] }>
     >("/doctors");
+    return data;
+  },
+
+  async getAnalytics(
+    range: AnalyticsRange,
+  ): Promise<ApiSuccessResponse<ClinicAnalyticsReport>> {
+    const { data } = await apiClient.get<
+      ApiSuccessResponse<ClinicAnalyticsReport>
+    >("/clinics/me/analytics", { params: { range } });
     return data;
   },
 };

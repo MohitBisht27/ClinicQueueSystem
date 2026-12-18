@@ -30,6 +30,8 @@ interface DashboardShellProps {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
   children: ReactNode;
 }
 
@@ -78,7 +80,7 @@ const NAV_ITEMS: ReadonlyArray<{
     label: "Analytics",
     icon: BarChart3,
     roles: ["admin"],
-    soon: true,
+    soon: false,
   },
   {
     to: "/settings",
@@ -93,6 +95,8 @@ export function DashboardShell({
   title,
   subtitle,
   actions,
+  onRefresh,
+  isRefreshing = false,
   children,
 }: DashboardShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -150,8 +154,11 @@ export function DashboardShell({
   };
 
   const handleRefresh = () => {
+    onRefresh?.();
     void dispatch(fetchDashboardOverview({ force: true }));
   };
+
+  const refreshBusy = isLoadingOverview || isRefreshing;
 
   const renderSidebarContent = (collapsed: boolean, isMobile = false) => (
     <div
@@ -382,12 +389,12 @@ export function DashboardShell({
                 variant="outline"
                 size="sm"
                 onClick={handleRefresh}
-                disabled={isLoadingOverview}
+                disabled={refreshBusy}
               >
                 <RefreshCw
                   className={cn(
                     "size-4",
-                    isLoadingOverview && "animate-spin",
+                    refreshBusy && "animate-spin",
                   )}
                 />
                 <span className="hidden sm:inline">Refresh</span>

@@ -46,3 +46,25 @@ export const formatTime = (isoTimestamp: string | null): string => {
     hour12: true,
   }).format(new Date(isoTimestamp));
 };
+
+export const formatMinutesMetric = (minutes: number | null): string => {
+  if (minutes === null) return "—";
+  if (minutes < 1) return "<1 min";
+  const rounded = Math.round(minutes);
+  if (rounded < 60) return `${minutes % 1 === 0 ? rounded : minutes} min`;
+  const hours = Math.floor(rounded / 60);
+  const remMins = rounded % 60;
+  return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
+};
+
+export const formatShortDate = (isoDate: string): string => {
+  const parts = isoDate.split("-").map(Number);
+  const year = parts[0] ?? 1970;
+  const month = parts[1] ?? 1;
+  const day = parts[2] ?? 1;
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+};

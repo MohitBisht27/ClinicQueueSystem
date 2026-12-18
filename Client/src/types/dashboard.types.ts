@@ -168,3 +168,70 @@ export interface AdminPasswordRequestRecord extends PasswordRequestRecord {
   staffEmail: string;
   staffRole: UserRole;
 }
+
+export type AnalyticsRange = "today" | "7d" | "30d";
+
+export interface AnalyticsPeakHourSummary {
+  hour: number;
+  label: string;
+  count: number;
+}
+
+export interface ClinicAnalyticsSummary {
+  totalTokens: number;
+  completedCount: number;
+  waitingCount: number;
+  calledCount: number;
+  skippedCount: number;
+  cancelledCount: number;
+  noShowCount: number;
+  walkInCount: number;
+  appointmentCount: number;
+  priorityCount: number;
+  completionRate: number;
+  noShowRate: number;
+  avgWaitMinutes: number | null;
+  avgConsultationMinutes: number | null;
+  peakHour: AnalyticsPeakHourSummary | null;
+}
+
+export interface DailyAnalyticsPoint {
+  date: string;
+  total: number;
+  completed: number;
+  cancelledOrNoShow: number;
+  active: number;
+  avgWaitMinutes: number | null;
+}
+
+export interface PeakHourPoint {
+  hour: number;
+  label: string;
+  count: number;
+}
+
+export interface DoctorAnalyticsRow {
+  doctorId: number;
+  doctorName: string;
+  specialization: string;
+  queuesOpened: number;
+  totalTokens: number;
+  completedCount: number;
+  noShowCount: number;
+  cancelledCount: number;
+  waitingCount: number;
+  noShowRate: number;
+  avgWaitMinutes: number | null;
+  avgConsultationMinutes: number | null;
+}
+
+export interface ClinicAnalyticsReport {
+  range: AnalyticsRange;
+  startDate: string;
+  endDate: string;
+  timezone: "Asia/Kolkata";
+  summary: ClinicAnalyticsSummary;
+  daily: DailyAnalyticsPoint[];
+  peakHours: PeakHourPoint[];
+  doctors: DoctorAnalyticsRow[];
+}

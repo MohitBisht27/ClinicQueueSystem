@@ -1,4 +1,5 @@
 import type { RequestHandler } from "express";
+import { getClinicAnalytics } from "../services/analytics.service.js";
 import {
   getClinic,
   getClinicStaffDirectory,
@@ -8,6 +9,7 @@ import type { UpdateClinicInput } from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { analyticsQuerySchema } from "../validators/clinic.validator.js";
 
 const getCurrentClinicController: RequestHandler = asyncHandler(
   async (req, res) => {
@@ -50,7 +52,35 @@ const updateCurrentClinicController: RequestHandler<
     .json(new ApiResponse(200, { clinic }, "Clinic details updated"));
 });
 
+const getClinicAnalyticsController: RequestHandler = asyncHandler(
+  async (req, res) => {
+    if (!req.user) {
+      throw new ApiError(401, "Authentication required");
+    }
+
+    const parsed = analyticsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      throw new ApiError(
+        400,
+        "Request validation failed",
+        parsed.error.issues.map(
+          (issue) => `${issue.path.join(".")}: ${issue.message}`,
+        ),
+      );
+    }
+
+    const analytics = await getClinicAnalytics(
+      req.user.clinicId,
+      parsed.data.range,
+    );
+    res
+      .status(200)
+      .json(new ApiResponse(200, analytics, "Clinic analytics retrieved"));
+  },
+);
+
 export {
+  getClinicAnalyticsController,
   getClinicStaffDirectoryController,
   getCurrentClinicController,
   updateCurrentClinicController,

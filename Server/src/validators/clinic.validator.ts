@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { UpdateClinicInput } from "../types/index.js";
+import type { AnalyticsRange, UpdateClinicInput } from "../types/index.js";
 import { phoneSchema } from "./common.validator.js";
 
 const updateClinicSchema = z.object({
@@ -16,5 +16,12 @@ const updateClinicSchema = z.object({
   phone: phoneSchema,
 }) satisfies z.ZodType<UpdateClinicInput>;
 
-export { updateClinicSchema };
+const analyticsQuerySchema = z.object({
+  range: z.enum(["today", "7d", "30d"]).default("7d") satisfies z.ZodType<
+    AnalyticsRange,
+    unknown
+  >,
+});
+
+export { analyticsQuerySchema, updateClinicSchema };
 

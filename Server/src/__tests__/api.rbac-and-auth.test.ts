@@ -346,6 +346,58 @@ describe("API Option-1 RBAC, Phone Normalization & Password Governance", () => {
       .expect(409);
   });
 
+  it("returns aggregate clinic analytics for Admin only, supports today/7d/30d, and omits PII", async () => {
+    // Non-admin roles cannot access clinic analytics
+    await request(app)
+      .get("/api/clinics/me/analytics")
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .expect(403);
+    await request(app)
+      .get("/api/clinics/me/analytics")
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .expect(403);
+
+    // Invalid range rejected
+    await request(app)
+      .get("/api/clinics/me/analytics?range=year")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(400);
+
+    const todayRes = await request(app)
+      .get("/api/clinics/me/analytics?range=today")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+
+    expect(todayRes.body.data.range).toBe("today");
+    expect(todayRes.body.data.daily).toHaveLength(1);
+    expect(todayRes.body.data.peakHours).toHaveLength(24);
+    expect(todayRes.body.data.summary.totalTokens).toBe(2);
+    expect(todayRes.body.data.summary.completedCount).toBe(1);
+    expect(todayRes.body.data.summary.waitingCount).toBe(1);
+    expect(todayRes.body.data.summary.walkInCount).toBe(1);
+    expect(todayRes.body.data.summary.appointmentCount).toBe(1);
+    expect(todayRes.body.data.summary.priorityCount).toBe(1);
+
+    const serialized = JSON.stringify(todayRes.body.data);
+    expect(serialized).not.toContain("Walkin Patient One");
+    expect(serialized).not.toContain("Canonical Phone Patient");
+    expect(serialized).not.toContain("9876500010");
+    expect(serialized).not.toContain("9876500001");
+    expect(serialized).not.toContain("Dr. Clinic B");
+
+    const sevenRes = await request(app)
+      .get("/api/clinics/me/analytics?range=7d")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+    expect(sevenRes.body.data.daily).toHaveLength(7);
+
+    const thirtyRes = await request(app)
+      .get("/api/clinics/me/analytics?range=30d")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+    expect(thirtyRes.body.data.daily).toHaveLength(30);
+  });
+
   it("supports clinic/staff editing, lifecycle toggle, and admin-governed password changes", async () => {
     // Only admin can edit clinic
     await request(app)

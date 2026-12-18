@@ -12,6 +12,15 @@ export type {
   TokenPayload,
   UserRole,
 } from "./auth.types.js";
+export type {
+  AnalyticsPeakHourSummary,
+  AnalyticsRange,
+  ClinicAnalyticsReport,
+  ClinicAnalyticsSummary,
+  DailyAnalyticsPoint,
+  DoctorAnalyticsRow,
+  PeakHourPoint,
+} from "./clinic.types.js";
 export type { RateLimiterConfig } from "./middleware.types.js";
 export type {
   CreateQueueInput,
