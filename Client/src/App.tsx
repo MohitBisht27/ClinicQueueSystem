@@ -13,6 +13,7 @@ import {
   PublicOnlyRoute,
 } from "@/components/auth/RouteGuards";
 import { AnalyticsPage } from "@/pages/dashboard/AnalyticsPage";
+import { AuditLogsPage } from "@/pages/dashboard/AuditLogsPage";
 import { LiveMonitorPage } from "@/pages/dashboard/LiveMonitorPage";
 import { OverviewPage } from "@/pages/dashboard/OverviewPage";
 import { QueuesPage } from "@/pages/dashboard/QueuesPage";
@@ -66,6 +67,7 @@ function AppRoutes() {
         <Route element={<AdminOnlyRoute />}>
           <Route path="/staff" element={<StaffPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/audit-logs" element={<AuditLogsPage />} />
         </Route>
       </Route>
 

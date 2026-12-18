@@ -40,7 +40,7 @@ const createQueueController: RequestHandler<
   unknown,
   CreateQueueInput
 > = asyncHandler(async (req, res) => {
-  const queue = await createQueue(getClinicId(req), req.body);
+  const queue = await createQueue(getAuthUser(req), req.body);
   res.status(201).json(new ApiResponse(201, queue, "Queue opened"));
 });
 
@@ -50,7 +50,7 @@ const createQueueTokenController: RequestHandler<
   CreateStaffTokenInput
 > = asyncHandler(async (req, res) => {
   const token = await createQueueToken(
-    getClinicId(req),
+    getAuthUser(req),
     parsePositiveIntParam(req.params.id),
     req.body,
   );
@@ -80,7 +80,7 @@ const updateQueueStatusController: RequestHandler<
   UpdateQueueStatusInput
 > = asyncHandler(async (req, res) => {
   const queue = await updateQueueStatus(
-    getClinicId(req),
+    getAuthUser(req),
     parsePositiveIntParam(req.params.id),
     req.body.status,
   );

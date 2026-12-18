@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   serial,
@@ -25,6 +26,13 @@ export const passwordRequestStatusEnum = pgEnum("password_request_status", [
   "approved",
   "completed",
   "rejected",
+]);
+export const auditCategoryEnum = pgEnum("audit_category", [
+  "clinic",
+  "staff",
+  "password",
+  "queue",
+  "token",
 ]);
 export const queueStatusEnum = pgEnum("queue_status", [
   "open",
@@ -193,6 +201,37 @@ export const passwordChangeRequests = pgTable(
     index("password_change_requests_user_status_idx").on(
       table.userId,
       table.status,
+    ),
+  ],
+);
+
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: serial().primaryKey(),
+    clinicId: integer()
+      .notNull()
+      .references(() => clinics.id),
+    actorUserId: integer().references(() => users.id),
+    actorName: text().notNull(),
+    actorRole: roleEnum(),
+    category: auditCategoryEnum().notNull(),
+    action: text().notNull(),
+    summary: text().notNull(),
+    entityType: text().notNull(),
+    entityId: text().notNull(),
+    metadata: jsonb()
+      .$type<Record<string, string | number | boolean | null>>()
+      .notNull()
+      .default({}),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("audit_logs_clinic_created_idx").on(table.clinicId, table.createdAt),
+    index("audit_logs_clinic_category_idx").on(
+      table.clinicId,
+      table.category,
+      table.createdAt,
     ),
   ],
 );

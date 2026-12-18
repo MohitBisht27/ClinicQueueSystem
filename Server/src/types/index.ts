@@ -1,4 +1,12 @@
 export type {
+  AuditCategory,
+  AuditLogEntry,
+  AuditLogsPageResult,
+  AuditMetadata,
+  ListAuditLogsQuery,
+  RecordAuditLogInput,
+} from "./audit.types.js";
+export type {
   AuthUser,
   ChangePasswordInput,
   CreatePasswordRequestInput,

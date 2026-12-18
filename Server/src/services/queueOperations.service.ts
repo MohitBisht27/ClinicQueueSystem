@@ -3,8 +3,19 @@ import { db } from "../config/db.js";
 import { queues, tokens } from "../drizzle/schema.js";
 import { ApiError } from "../utils/ApiError.js";
 import type { AuthUser, TokenStatus } from "../types/index.js";
+import { recordAuditLog } from "./audit.service.js";
 import { queueAccessCondition } from "./queue.service.js";
 import { toStaffToken } from "./queueToken.service.js";
+
+const TOKEN_TRANSITION_AUDIT_ACTIONS: Record<
+  Exclude<TokenStatus, "waiting" | "called">,
+  { action: string; verb: string }
+> = {
+  done: { action: "token.completed", verb: "Completed" },
+  skipped: { action: "token.skipped", verb: "Skipped" },
+  cancelled: { action: "token.cancelled", verb: "Cancelled" },
+  no_show: { action: "token.no_show", verb: "Marked no-show for" },
+};
 
 const callNextToken = async (actor: AuthUser, queueId: number) =>
   db.transaction(async (tx) => {
@@ -54,6 +65,21 @@ const callNextToken = async (actor: AuthUser, queueId: number) =>
     if (!calledToken) {
       throw new Error("Token status update returned no row");
     }
+
+    await recordAuditLog(tx, {
+      clinicId: actor.clinicId,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      category: "token",
+      action: "token.called",
+      summary: `Called token #${calledToken.tokenNumber} in queue #${queueId}`,
+      entityType: "token",
+      entityId: calledToken.publicId,
+      metadata: {
+        queueId,
+        tokenNumber: calledToken.tokenNumber,
+      },
+    });
 
     return toStaffToken(calledToken);
   });
@@ -126,6 +152,24 @@ const transitionQueueToken = async (
       throw new Error("Token status update returned no row");
     }
 
+    const auditMeta = TOKEN_TRANSITION_AUDIT_ACTIONS[status];
+    await recordAuditLog(tx, {
+      clinicId: actor.clinicId,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      category: "token",
+      action: auditMeta.action,
+      summary: `${auditMeta.verb} token #${updatedToken.tokenNumber} in queue #${queueId}`,
+      entityType: "token",
+      entityId: updatedToken.publicId,
+      metadata: {
+        queueId,
+        tokenNumber: updatedToken.tokenNumber,
+        previousStatus: token.status,
+        nextStatus: status,
+      },
+    });
+
     return toStaffToken(updatedToken);
   });
 
@@ -197,6 +241,21 @@ const markQueueTokenNotified = async (
     if (!updatedToken) {
       throw new Error("Token notification update returned no row");
     }
+
+    await recordAuditLog(tx, {
+      clinicId: actor.clinicId,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      category: "token",
+      action: "token.notified",
+      summary: `Notified token #${updatedToken.tokenNumber} in queue #${queueId}`,
+      entityType: "token",
+      entityId: updatedToken.publicId,
+      metadata: {
+        queueId,
+        tokenNumber: updatedToken.tokenNumber,
+      },
+    });
 
     return toStaffToken(updatedToken);
   });

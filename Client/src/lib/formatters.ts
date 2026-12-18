@@ -68,3 +68,13 @@ export const formatShortDate = (isoDate: string): string => {
     timeZone: "UTC",
   }).format(new Date(Date.UTC(year, month - 1, day)));
 };
+
+export const formatDateTime = (isoTimestamp: string): string =>
+  new Intl.DateTimeFormat("en-IN", {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(isoTimestamp));

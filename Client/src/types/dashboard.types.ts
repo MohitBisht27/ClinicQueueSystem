@@ -235,3 +235,43 @@ export interface ClinicAnalyticsReport {
   peakHours: PeakHourPoint[];
   doctors: DoctorAnalyticsRow[];
 }
+
+export type AuditCategory =
+  | "clinic"
+  | "staff"
+  | "password"
+  | "queue"
+  | "token";
+
+export interface AuditLogEntry {
+  id: number;
+  clinicId: number;
+  actorUserId: number | null;
+  actorName: string;
+  actorRole: UserRole | null;
+  category: AuditCategory;
+  action: string;
+  summary: string;
+  entityType: string;
+  entityId: string;
+  metadata: Record<string, string | number | boolean | null>;
+  createdAt: string;
+}
+
+export interface AuditLogsPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface AuditLogsPageResult {
+  logs: AuditLogEntry[];
+  pagination: AuditLogsPagination;
+}
+
+export interface ListAuditLogsParams {
+  category?: AuditCategory;
+  page?: number;
+  limit?: number;
+}

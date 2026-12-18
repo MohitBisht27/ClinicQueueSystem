@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import { getClinicAnalytics } from "../services/analytics.service.js";
+import { listAuditLogs } from "../services/audit.service.js";
 import {
   getClinic,
   getClinicStaffDirectory,
@@ -9,7 +10,10 @@ import type { UpdateClinicInput } from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { analyticsQuerySchema } from "../validators/clinic.validator.js";
+import {
+  analyticsQuerySchema,
+  auditLogsQuerySchema,
+} from "../validators/clinic.validator.js";
 
 const getCurrentClinicController: RequestHandler = asyncHandler(
   async (req, res) => {
@@ -46,7 +50,7 @@ const updateCurrentClinicController: RequestHandler<
     throw new ApiError(401, "Authentication required");
   }
 
-  const clinic = await updateClinic(req.user.clinicId, req.body);
+  const clinic = await updateClinic(req.user, req.body);
   res
     .status(200)
     .json(new ApiResponse(200, { clinic }, "Clinic details updated"));
@@ -79,8 +83,33 @@ const getClinicAnalyticsController: RequestHandler = asyncHandler(
   },
 );
 
+const getClinicAuditLogsController: RequestHandler = asyncHandler(
+  async (req, res) => {
+    if (!req.user) {
+      throw new ApiError(401, "Authentication required");
+    }
+
+    const parsed = auditLogsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      throw new ApiError(
+        400,
+        "Request validation failed",
+        parsed.error.issues.map(
+          (issue) => `${issue.path.join(".")}: ${issue.message}`,
+        ),
+      );
+    }
+
+    const result = await listAuditLogs(req.user.clinicId, parsed.data);
+    res
+      .status(200)
+      .json(new ApiResponse(200, result, "Audit logs retrieved"));
+  },
+);
+
 export {
   getClinicAnalyticsController,
+  getClinicAuditLogsController,
   getClinicStaffDirectoryController,
   getCurrentClinicController,
   updateCurrentClinicController,

@@ -5,6 +5,7 @@ import { doctors, passwordChangeRequests, users } from "../drizzle/schema.js";
 import { ApiError } from "../utils/ApiError.js";
 import { isUniqueViolation } from "../utils/dbErrors.js";
 import { publicUser } from "../utils/publicUser.js";
+import { recordAuditLog } from "./audit.service.js";
 import type {
   PasswordRequestStatus,
   ResetStaffPasswordInput,
@@ -15,7 +16,11 @@ import type {
 
 const SALT_ROUNDS = 12;
 
-const createStaff = async (clinicId: number, input: StaffInput) => {
+const createStaff = async (
+  adminUserId: number,
+  clinicId: number,
+  input: StaffInput,
+) => {
   const passwordHash = await bcrypt.hash(input.password, SALT_ROUNDS);
 
   try {
@@ -44,6 +49,23 @@ const createStaff = async (clinicId: number, input: StaffInput) => {
         });
       }
 
+      await recordAuditLog(tx, {
+        clinicId,
+        actorUserId: adminUserId,
+        actorRole: "admin",
+        category: "staff",
+        action: "staff.created",
+        summary: `Added ${staffUser.role} ${staffUser.name}`,
+        entityType: "staff",
+        entityId: staffUser.id,
+        metadata: {
+          staffId: staffUser.id,
+          staffRole: staffUser.role,
+          specialization:
+            input.role === "doctor" ? input.specialization : null,
+        },
+      });
+
       return staffUser;
     });
 
@@ -71,7 +93,11 @@ const listStaff = async (clinicId: number) => {
   return staff.map(publicUser);
 };
 
-const deactivateStaff = async (clinicId: number, staffId: number) =>
+const deactivateStaff = async (
+  adminUserId: number,
+  clinicId: number,
+  staffId: number,
+) =>
   db.transaction(async (tx) => {
     const [staffUser] = await tx
       .select()
@@ -107,10 +133,29 @@ const deactivateStaff = async (clinicId: number, staffId: number) =>
       throw new Error("Staff deactivation returned no row");
     }
 
+    await recordAuditLog(tx, {
+      clinicId,
+      actorUserId: adminUserId,
+      actorRole: "admin",
+      category: "staff",
+      action: "staff.deactivated",
+      summary: `Deactivated ${deactivatedUser.role} ${deactivatedUser.name}`,
+      entityType: "staff",
+      entityId: deactivatedUser.id,
+      metadata: {
+        staffId: deactivatedUser.id,
+        staffRole: deactivatedUser.role,
+      },
+    });
+
     return publicUser(deactivatedUser);
   });
 
-const reactivateStaff = async (clinicId: number, staffId: number) =>
+const reactivateStaff = async (
+  adminUserId: number,
+  clinicId: number,
+  staffId: number,
+) =>
   db.transaction(async (tx) => {
     const [staffUser] = await tx
       .select()
@@ -143,10 +188,26 @@ const reactivateStaff = async (clinicId: number, staffId: number) =>
       throw new Error("Staff reactivation returned no row");
     }
 
+    await recordAuditLog(tx, {
+      clinicId,
+      actorUserId: adminUserId,
+      actorRole: "admin",
+      category: "staff",
+      action: "staff.reactivated",
+      summary: `Reactivated ${reactivatedUser.role} ${reactivatedUser.name}`,
+      entityType: "staff",
+      entityId: reactivatedUser.id,
+      metadata: {
+        staffId: reactivatedUser.id,
+        staffRole: reactivatedUser.role,
+      },
+    });
+
     return publicUser(reactivatedUser);
   });
 
 const updateStaff = async (
+  adminUserId: number,
   clinicId: number,
   staffId: number,
   input: UpdateStaffInput,
@@ -202,6 +263,25 @@ const updateStaff = async (
 
       updatedSpecialization = updatedDoctor?.specialization ?? null;
     }
+
+    await recordAuditLog(tx, {
+      clinicId,
+      actorUserId: adminUserId,
+      actorRole: "admin",
+      category: "staff",
+      action: "staff.updated",
+      summary:
+        updatedUser.role === "doctor" && updatedSpecialization
+          ? `Updated doctor ${updatedUser.name} (${updatedSpecialization})`
+          : `Updated ${updatedUser.role} ${updatedUser.name}`,
+      entityType: "staff",
+      entityId: updatedUser.id,
+      metadata: {
+        staffId: updatedUser.id,
+        staffRole: updatedUser.role,
+        specialization: updatedSpecialization,
+      },
+    });
 
     return {
       ...publicUser(updatedUser),
@@ -266,6 +346,21 @@ const resetStaffPassword = async (
           inArray(passwordChangeRequests.status, ["pending", "approved"]),
         ),
       );
+
+    await recordAuditLog(tx, {
+      clinicId,
+      actorUserId: adminUserId,
+      actorRole: "admin",
+      category: "password",
+      action: "password.staff_reset",
+      summary: `Reset password for ${updatedUser.role} ${updatedUser.name}`,
+      entityType: "staff",
+      entityId: updatedUser.id,
+      metadata: {
+        staffId: updatedUser.id,
+        staffRole: updatedUser.role,
+      },
+    });
 
     return publicUser(updatedUser);
   });
@@ -362,6 +457,18 @@ const approvePasswordRequest = async (
       throw new Error("Password request approval returned no row");
     }
 
+    await recordAuditLog(tx, {
+      clinicId,
+      actorUserId: adminUserId,
+      actorRole: "admin",
+      category: "password",
+      action: "password.request_approved",
+      summary: `Approved password change request #${updated.id}`,
+      entityType: "password_request",
+      entityId: updated.id,
+      metadata: { targetUserId: updated.userId },
+    });
+
     return updated;
   });
 
@@ -409,6 +516,18 @@ const rejectPasswordRequest = async (
     if (!updated) {
       throw new Error("Password request rejection returned no row");
     }
+
+    await recordAuditLog(tx, {
+      clinicId,
+      actorUserId: adminUserId,
+      actorRole: "admin",
+      category: "password",
+      action: "password.request_rejected",
+      summary: `Rejected password change request #${updated.id}`,
+      entityType: "password_request",
+      entityId: updated.id,
+      metadata: { targetUserId: updated.userId },
+    });
 
     return updated;
   });

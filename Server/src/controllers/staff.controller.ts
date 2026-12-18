@@ -31,7 +31,7 @@ const createStaffController: RequestHandler<
     throw new ApiError(401, "Authentication required");
   }
 
-  const user = await createStaff(req.user.clinicId, req.body);
+  const user = await createStaff(req.user.userId, req.user.clinicId, req.body);
   res
     .status(201)
     .json(new ApiResponse(201, { user }, "Staff member created successfully"));
@@ -55,6 +55,7 @@ const deactivateStaffController: RequestHandler<{ id: string }> = asyncHandler(
     }
 
     const staff = await deactivateStaff(
+      req.user.userId,
       req.user.clinicId,
       parsePositiveIntParam(req.params.id),
     );
@@ -71,6 +72,7 @@ const reactivateStaffController: RequestHandler<{ id: string }> = asyncHandler(
     }
 
     const staff = await reactivateStaff(
+      req.user.userId,
       req.user.clinicId,
       parsePositiveIntParam(req.params.id),
     );
@@ -90,6 +92,7 @@ const updateStaffController: RequestHandler<
   }
 
   const staff = await updateStaff(
+    req.user.userId,
     req.user.clinicId,
     parsePositiveIntParam(req.params.id),
     req.body,

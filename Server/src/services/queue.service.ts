@@ -11,6 +11,7 @@ import { ApiError } from "../utils/ApiError.js";
 import { todayInClinicTimezone } from "../utils/data.js";
 import { isUniqueViolation } from "../utils/dbErrors.js";
 import { canTransitionQueueStatus } from "../utils/queueRules.js";
+import { recordAuditLog } from "./audit.service.js";
 import { createToken, toStaffToken } from "./queueToken.service.js";
 
 const queueAccessCondition = (actor: AuthUser, queueId: number) => {
@@ -45,12 +46,17 @@ const toStaffQueue = (queue: typeof queues.$inferSelect) => ({
   lastTokenNumber: queue.lastTokenNumber,
 });
 
-const createQueue = async (clinicId: number, input: CreateQueueInput) => {
+const createQueue = async (actor: AuthUser, input: CreateQueueInput) => {
   // The doctor must belong to the caller's clinic.
   const [doctor] = await db
-    .select({ id: doctors.id })
+    .select({ id: doctors.id, name: doctors.name })
     .from(doctors)
-    .where(and(eq(doctors.id, input.doctorId), eq(doctors.clinicId, clinicId)))
+    .where(
+      and(
+        eq(doctors.id, input.doctorId),
+        eq(doctors.clinicId, actor.clinicId),
+      ),
+    )
     .limit(1);
 
   if (!doctor) {
@@ -58,18 +64,38 @@ const createQueue = async (clinicId: number, input: CreateQueueInput) => {
   }
 
   try {
-    const [queue] = await db
-      .insert(queues)
-      .values({
-        clinicId,
-        doctorId: doctor.id,
-        queueDate: todayInClinicTimezone(),
-      })
-      .returning();
+    const queue = await db.transaction(async (tx) => {
+      const [insertedQueue] = await tx
+        .insert(queues)
+        .values({
+          clinicId: actor.clinicId,
+          doctorId: doctor.id,
+          queueDate: todayInClinicTimezone(),
+        })
+        .returning();
 
-    if (!queue) {
-      throw new Error("Queue insert returned no row");
-    }
+      if (!insertedQueue) {
+        throw new Error("Queue insert returned no row");
+      }
+
+      await recordAuditLog(tx, {
+        clinicId: actor.clinicId,
+        actorUserId: actor.userId,
+        actorRole: actor.role,
+        category: "queue",
+        action: "queue.opened",
+        summary: `Opened ${insertedQueue.queueDate} queue for ${doctor.name}`,
+        entityType: "queue",
+        entityId: insertedQueue.id,
+        metadata: {
+          queueId: insertedQueue.id,
+          doctorId: doctor.id,
+          queueDate: insertedQueue.queueDate,
+        },
+      });
+
+      return insertedQueue;
+    });
 
     return toStaffQueue(queue);
   } catch (error) {
@@ -117,14 +143,14 @@ const listQueues = async (actor: AuthUser) => {
 };
 
 const createQueueToken = async (
-  clinicId: number,
+  actor: AuthUser,
   queueId: number,
   input: CreateStaffTokenInput,
 ) => {
   const [queue] = await db
     .select({ id: queues.id })
     .from(queues)
-    .where(and(eq(queues.id, queueId), eq(queues.clinicId, clinicId)))
+    .where(and(eq(queues.id, queueId), eq(queues.clinicId, actor.clinicId)))
     .limit(1);
 
   if (!queue) {
@@ -139,11 +165,28 @@ const createQueueToken = async (
     isPriority: input.isPriority,
   });
 
+  await recordAuditLog(db, {
+    clinicId: actor.clinicId,
+    actorUserId: actor.userId,
+    actorRole: actor.role,
+    category: "token",
+    action: "token.created",
+    summary: `Issued token #${token.tokenNumber} (${token.source}) in queue #${queue.id}`,
+    entityType: "token",
+    entityId: token.publicId,
+    metadata: {
+      queueId: queue.id,
+      tokenNumber: token.tokenNumber,
+      source: token.source,
+      isPriority: token.isPriority,
+    },
+  });
+
   return toStaffToken(token);
 };
 
 const updateQueueStatus = async (
-  clinicId: number,
+  actor: AuthUser,
   queueId: number,
   status: QueueStatus,
 ) =>
@@ -151,7 +194,7 @@ const updateQueueStatus = async (
     const [queue] = await tx
       .select()
       .from(queues)
-      .where(and(eq(queues.id, queueId), eq(queues.clinicId, clinicId)))
+      .where(and(eq(queues.id, queueId), eq(queues.clinicId, actor.clinicId)))
       .limit(1)
       .for("update");
 
@@ -173,12 +216,28 @@ const updateQueueStatus = async (
     const [updatedQueue] = await tx
       .update(queues)
       .set({ status })
-      .where(and(eq(queues.id, queueId), eq(queues.clinicId, clinicId)))
+      .where(and(eq(queues.id, queueId), eq(queues.clinicId, actor.clinicId)))
       .returning();
 
     if (!updatedQueue) {
       throw new Error("Queue status update returned no row");
     }
+
+    await recordAuditLog(tx, {
+      clinicId: actor.clinicId,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      category: "queue",
+      action: "queue.status_changed",
+      summary: `Changed queue #${updatedQueue.id} status from ${queue.status} to ${updatedQueue.status}`,
+      entityType: "queue",
+      entityId: updatedQueue.id,
+      metadata: {
+        queueId: updatedQueue.id,
+        previousStatus: queue.status,
+        nextStatus: updatedQueue.status,
+      },
+    });
 
     return toStaffQueue(updatedQueue);
   });

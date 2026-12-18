@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../app.js";
 import { db, pool } from "../config/db.js";
 import {
+  auditLogs,
   clinics,
   doctors,
   passwordChangeRequests,
@@ -197,6 +198,9 @@ describe("API Option-1 RBAC, Phone Normalization & Password Governance", () => {
             .where(inArray(passwordResetTokens.userId, userIds));
         }
 
+        await tx
+          .delete(auditLogs)
+          .where(inArray(auditLogs.clinicId, createdClinicIds));
         await tx
           .delete(doctors)
           .where(inArray(doctors.clinicId, createdClinicIds));
@@ -535,12 +539,84 @@ describe("API Option-1 RBAC, Phone Normalization & Password Governance", () => {
       .send({ newPassword: ADMIN_RESET_PASSWORD })
       .expect(200);
 
-    await request(app)
+    const docAfterReset = await request(app)
       .post("/api/login")
       .send({
         email: `doc-a1-${uniqueTag}@clinic-test.local`,
         password: ADMIN_RESET_PASSWORD,
       })
       .expect(200);
+    doctorAToken = docAfterReset.body.data.token as string;
+  });
+
+  it("records non-PII clinic audit logs for Admin only with category filtering and pagination", async () => {
+    const recRelogin = await request(app)
+      .post("/api/login")
+      .send({
+        email: `rec-a-${uniqueTag}@clinic-test.local`,
+        password: STRONG_PASSWORD,
+      })
+      .expect(200);
+    receptionistAToken = recRelogin.body.data.token as string;
+
+    await request(app)
+      .get("/api/clinics/me/audit-logs")
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .expect(403);
+    await request(app)
+      .get("/api/clinics/me/audit-logs")
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .expect(403);
+
+    await request(app)
+      .get("/api/clinics/me/audit-logs?category=bogus")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(400);
+
+    const allLogsRes = await request(app)
+      .get("/api/clinics/me/audit-logs?page=1&limit=50")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+
+    const logs = allLogsRes.body.data.logs as Array<{
+      action: string;
+      category: string;
+      actorName: string;
+      summary: string;
+    }>;
+    const actions = new Set(logs.map((entry) => entry.action));
+
+    expect(actions.has("clinic.updated")).toBe(true);
+    expect(actions.has("staff.created")).toBe(true);
+    expect(actions.has("staff.updated")).toBe(true);
+    expect(actions.has("staff.deactivated")).toBe(true);
+    expect(actions.has("staff.reactivated")).toBe(true);
+    expect(actions.has("password.request_created")).toBe(true);
+    expect(actions.has("password.request_approved")).toBe(true);
+    expect(actions.has("password.changed")).toBe(true);
+    expect(actions.has("password.forgot_requested")).toBe(true);
+    expect(actions.has("password.staff_reset")).toBe(true);
+    expect(actions.has("queue.opened")).toBe(true);
+    expect(actions.has("token.created")).toBe(true);
+    expect(actions.has("token.called")).toBe(true);
+    expect(actions.has("token.completed")).toBe(true);
+
+    // Zero Clinic B leakage and zero patient PII / passwords
+    const serialized = JSON.stringify(logs);
+    expect(serialized).not.toContain("Dr. Clinic B");
+    expect(serialized).not.toContain("Walkin Patient One");
+    expect(serialized).not.toContain("Canonical Phone Patient");
+    expect(serialized).not.toContain("9876500010");
+    expect(serialized).not.toContain(ADMIN_RESET_PASSWORD);
+
+    const passwordOnlyRes = await request(app)
+      .get("/api/clinics/me/audit-logs?category=password&page=1&limit=10")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+    const pwLogs = passwordOnlyRes.body.data.logs as Array<{
+      category: string;
+    }>;
+    expect(pwLogs.length).toBeGreaterThan(0);
+    expect(pwLogs.every((entry) => entry.category === "password")).toBe(true);
   });
 });

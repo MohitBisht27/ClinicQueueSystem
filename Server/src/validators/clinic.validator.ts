@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { auditCategoryEnum } from "../drizzle/schema.js";
 import type { AnalyticsRange, UpdateClinicInput } from "../types/index.js";
 import { phoneSchema } from "./common.validator.js";
 
@@ -23,5 +24,11 @@ const analyticsQuerySchema = z.object({
   >,
 });
 
-export { analyticsQuerySchema, updateClinicSchema };
+const auditLogsQuerySchema = z.object({
+  category: z.enum(auditCategoryEnum.enumValues).optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export { analyticsQuerySchema, auditLogsQuerySchema, updateClinicSchema };
 

@@ -2,10 +2,12 @@ import apiClient from "@/api/axios";
 import type { ApiSuccessResponse } from "@/types/auth.types";
 import type {
   AnalyticsRange,
+  AuditLogsPageResult,
   ClinicAnalyticsReport,
   ClinicProfile,
   ClinicStaffDirectory,
   DoctorSummary,
+  ListAuditLogsParams,
   UpdateClinicPayload,
 } from "@/types/dashboard.types";
 
@@ -49,6 +51,15 @@ export const clinicApi = {
     const { data } = await apiClient.get<
       ApiSuccessResponse<ClinicAnalyticsReport>
     >("/clinics/me/analytics", { params: { range } });
+    return data;
+  },
+
+  async getAuditLogs(
+    params?: ListAuditLogsParams,
+  ): Promise<ApiSuccessResponse<AuditLogsPageResult>> {
+    const { data } = await apiClient.get<
+      ApiSuccessResponse<AuditLogsPageResult>
+    >("/clinics/me/audit-logs", { params });
     return data;
   },
 };

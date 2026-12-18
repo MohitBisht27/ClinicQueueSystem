@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   getClinicAnalyticsController,
+  getClinicAuditLogsController,
   getClinicStaffDirectoryController,
   getCurrentClinicController,
   updateCurrentClinicController,
@@ -31,6 +32,12 @@ router.get(
   requireAuth,
   requireRole("admin"),
   getClinicAnalyticsController,
+);
+router.get(
+  "/clinics/me/audit-logs",
+  requireAuth,
+  requireRole("admin"),
+  getClinicAuditLogsController,
 );
 
 export default router;

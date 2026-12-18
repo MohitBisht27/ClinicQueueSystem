@@ -14,6 +14,7 @@ import { isUniqueViolation } from "../utils/dbErrors.js";
 import { signToken } from "../utils/jwt.js";
 import { sendPasswordResetEmail } from "../utils/mailer.js";
 import { publicUser } from "../utils/publicUser.js";
+import { recordAuditLog } from "./audit.service.js";
 import type {
   AuthUser,
   ChangePasswordInput,
@@ -216,6 +217,19 @@ const changePassword = async (userId: number, input: ChangePasswordInput) => {
         .where(eq(passwordChangeRequests.id, approvedRequestId));
     }
 
+    await recordAuditLog(tx, {
+      clinicId: updated.clinicId,
+      actorUserId: updated.id,
+      actorName: updated.name,
+      actorRole: updated.role,
+      category: "password",
+      action: "password.changed",
+      summary: `${updated.name} updated their account password`,
+      entityType: "staff",
+      entityId: updated.id,
+      metadata: { selfService: true },
+    });
+
     return updated;
   });
 
@@ -288,6 +302,18 @@ const createStaffPasswordRequest = async (
       throw new Error("Password change request insert returned no row");
     }
 
+    await recordAuditLog(tx, {
+      clinicId: actor.clinicId,
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      category: "password",
+      action: "password.request_created",
+      summary: `Submitted password change permission request #${created.id}`,
+      entityType: "password_request",
+      entityId: created.id,
+      metadata: { requestType: created.requestType },
+    });
+
     return created;
   });
 };
@@ -345,13 +371,31 @@ const requestPasswordReset = async (input: ForgotPasswordInput) => {
         .for("update");
 
       if (!existingPending) {
-        await tx.insert(passwordChangeRequests).values({
-          clinicId: user.clinicId,
-          userId: user.id,
-          requestType: "forgot_password",
-          status: "pending",
-          reason: "Forgot password reset requested",
-        });
+        const [created] = await tx
+          .insert(passwordChangeRequests)
+          .values({
+            clinicId: user.clinicId,
+            userId: user.id,
+            requestType: "forgot_password",
+            status: "pending",
+            reason: "Forgot password reset requested",
+          })
+          .returning({ id: passwordChangeRequests.id });
+
+        if (created) {
+          await recordAuditLog(tx, {
+            clinicId: user.clinicId,
+            actorUserId: user.id,
+            actorName: user.name,
+            actorRole: user.role,
+            category: "password",
+            action: "password.forgot_requested",
+            summary: `${user.name} requested admin help for a forgotten password`,
+            entityType: "password_request",
+            entityId: created.id,
+            metadata: { requestType: "forgot_password" },
+          });
+        }
       }
     });
     return;
@@ -413,7 +457,13 @@ const resetPasswordWithToken = async (input: ResetPasswordInput) => {
     }
 
     const [user] = await tx
-      .select({ id: users.id, role: users.role, isActive: users.isActive })
+      .select({
+        id: users.id,
+        clinicId: users.clinicId,
+        name: users.name,
+        role: users.role,
+        isActive: users.isActive,
+      })
       .from(users)
       .where(eq(users.id, resetRecord.userId))
       .limit(1)
@@ -440,6 +490,18 @@ const resetPasswordWithToken = async (input: ResetPasswordInput) => {
           isNull(passwordResetTokens.usedAt),
         ),
       );
+
+    await recordAuditLog(tx, {
+      clinicId: user.clinicId,
+      actorUserId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      category: "password",
+      action: "password.forgot_reset",
+      summary: `${user.name} completed password reset via email link`,
+      entityType: "staff",
+      entityId: user.id,
+    });
   });
 };
 
