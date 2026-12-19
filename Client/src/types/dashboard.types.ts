@@ -132,6 +132,24 @@ export interface PublicQueueDetails {
   currentTokenNumber: number | null;
 }
 
+export interface PublicDisplayNowServing {
+  tokenNumber: number;
+  isPriority: boolean;
+  calledAt: string | null;
+  notifiedAt: string | null;
+}
+
+export interface PublicDisplayUpNextItem {
+  tokenNumber: number;
+  isPriority: boolean;
+}
+
+export interface PublicQueueDisplayBoard {
+  queue: Omit<PublicQueueDetails, "currentTokenNumber">;
+  nowServing: PublicDisplayNowServing | null;
+  upNext: PublicDisplayUpNextItem[];
+}
+
 export interface PublicTokenStatus {
   publicId: string;
   tokenNumber: number;

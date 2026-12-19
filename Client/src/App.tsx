@@ -21,6 +21,7 @@ import { SettingsPage } from "@/pages/dashboard/SettingsPage";
 import { StaffPage } from "@/pages/dashboard/StaffPage";
 import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
 import { LoginPage } from "@/pages/LoginPage";
+import { PublicDisplayPage } from "@/pages/PublicDisplayPage";
 import {
   PublicQueueJoinPage,
   PublicTokenTrackerPage,
@@ -37,7 +38,9 @@ function AppRoutes() {
 
   useEffect(() => {
     const isPublicPatientRoute =
-      pathname.startsWith("/q/") || pathname.startsWith("/t/");
+      pathname.startsWith("/q/") ||
+      pathname.startsWith("/t/") ||
+      pathname.startsWith("/display/");
     if (isBootstrapping && !isPublicPatientRoute) {
       void dispatch(fetchCurrentUser());
     }
@@ -47,6 +50,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/q/:publicId" element={<PublicQueueJoinPage />} />
       <Route path="/t/:publicId" element={<PublicTokenTrackerPage />} />
+      <Route path="/display/:publicId" element={<PublicDisplayPage />} />
 
       <Route element={<PublicOnlyRoute />}>
         <Route path="/login" element={<LoginPage />} />

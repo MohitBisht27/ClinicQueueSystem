@@ -65,3 +65,25 @@
       sans-serif;
   }
 }
+
+@media print {
+  body.printing-qr-poster * {
+    visibility: hidden !important;
+  }
+
+  body.printing-qr-poster .qr-print-poster,
+  body.printing-qr-poster .qr-print-poster * {
+    visibility: visible !important;
+  }
+
+  body.printing-qr-poster .qr-print-poster {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 99999 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: #ffffff !important;
+    padding: 24px !important;
+  }
+}

@@ -3,6 +3,7 @@ import type { ApiSuccessResponse } from "@/types/auth.types";
 import type {
   JoinPublicQueuePayload,
   PublicQueueDetails,
+  PublicQueueDisplayBoard,
   PublicTokenStatus,
 } from "@/types/dashboard.types";
 
@@ -13,6 +14,15 @@ export const publicQueueApi = {
     const { data } = await apiClient.get<
       ApiSuccessResponse<{ queue: PublicQueueDetails }>
     >(`/public/queues/${publicId}`);
+    return data;
+  },
+
+  async getPublicQueueDisplay(
+    publicId: string,
+  ): Promise<ApiSuccessResponse<PublicQueueDisplayBoard>> {
+    const { data } = await apiClient.get<
+      ApiSuccessResponse<PublicQueueDisplayBoard>
+    >(`/public/queues/${publicId}/display`);
     return data;
   },
 

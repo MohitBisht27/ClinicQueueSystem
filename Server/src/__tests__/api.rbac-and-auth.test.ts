@@ -369,6 +369,19 @@ describe("API Option-1 RBAC, Phone Normalization & Password Governance", () => {
         patientPhone: "+919876500001",
       })
       .expect(409);
+
+    const displayRes = await request(app)
+      .get(`/api/public/queues/${doctorAQueuePublicId}/display`)
+      .expect(200);
+    expect(displayRes.body.data.queue.doctorName).toBe("Dr. Alpha");
+    expect(displayRes.body.data.queue.waitingCount).toBe(1);
+    expect(displayRes.body.data.nowServing).toBeNull();
+    expect(displayRes.body.data.upNext).toEqual([
+      { tokenNumber: 2, isPriority: false },
+    ]);
+    const displaySerialized = JSON.stringify(displayRes.body.data);
+    expect(displaySerialized).not.toContain("Canonical Phone Patient");
+    expect(displaySerialized).not.toContain("9876500001");
   });
 
   it("returns aggregate clinic analytics for Admin only, supports today/7d/30d, and omits PII", async () => {

@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 import { getPublicToken } from "../services/queueToken.service.js";
 import {
   getPublicQueue,
+  getPublicQueueDisplay,
   joinPublicQueue,
 } from "../services/publicQueue.service.js";
 import type { JoinQueueInput } from "../types/index.js";
@@ -39,8 +40,19 @@ const getPublicTokenController: RequestHandler<{ publicId: string }> =
       .json(new ApiResponse(200, { token }, "Token status retrieved"));
   });
 
+const getPublicQueueDisplayController: RequestHandler<{ publicId: string }> =
+  asyncHandler(async (req, res) => {
+    const display = await getPublicQueueDisplay(
+      getParamString(req.params.publicId),
+    );
+    res
+      .status(200)
+      .json(new ApiResponse(200, display, "Display board retrieved"));
+  });
+
 export {
   getPublicQueueController,
+  getPublicQueueDisplayController,
   getPublicTokenController,
   joinPublicQueueController,
 };

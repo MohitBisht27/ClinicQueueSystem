@@ -7,6 +7,7 @@ import {
   Plus,
   QrCode,
   Square,
+  Tv,
   UserPlus,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -258,6 +259,16 @@ export function QueuesPage() {
                               >
                                 <QrCode className="size-3.5" />
                                 QR
+                              </Button>
+                              <Button asChild size="sm" variant="ghost">
+                                <a
+                                  href={`/display/${queue.publicId}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  <Tv className="size-3.5" />
+                                  TV
+                                </a>
                               </Button>
                             </div>
                           ) : (
