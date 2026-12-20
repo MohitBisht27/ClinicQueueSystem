@@ -5,85 +5,92 @@ import type { CreateTokenInput } from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { normalizePhone } from "../utils/phone.js";
 
-const createToken = async ({
-  queueId,
-  patientName,
-  patientPhone,
-  patientEmail,
-  source,
-  isPriority,
-}: CreateTokenInput) =>
-  db.transaction(async (tx) => {
-    const [queue] = await tx
-      .select()
-      .from(queues)
-      .where(eq(queues.id, queueId))
-      .limit(1)
-      .for("update");
+type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-    if (!queue) {
-      throw new ApiError(404, "Queue not found");
-    }
+const createTokenInTransaction = async (
+  tx: DbTransaction,
+  {
+    queueId,
+    patientName,
+    patientPhone,
+    patientEmail,
+    source,
+    isPriority,
+  }: CreateTokenInput,
+) => {
+  const [queue] = await tx
+    .select()
+    .from(queues)
+    .where(eq(queues.id, queueId))
+    .limit(1)
+    .for("update");
 
-    if (queue.status === "closed") {
-      throw new ApiError(409, "This queue is closed");
-    }
+  if (!queue) {
+    throw new ApiError(404, "Queue not found");
+  }
 
-    if (queue.status === "paused") {
-      throw new ApiError(409, "This queue is paused");
-    }
+  if (queue.status === "closed") {
+    throw new ApiError(409, "This queue is closed");
+  }
 
-    const normalizedPhone = normalizePhone(patientPhone);
-    const activeTokens = await tx
-      .select({ patientPhone: tokens.patientPhone })
-      .from(tokens)
-      .where(
-        and(
-          eq(tokens.queueId, queueId),
-          inArray(tokens.status, ["waiting", "called"]),
-        ),
-      );
+  if (queue.status === "paused") {
+    throw new ApiError(409, "This queue is paused");
+  }
 
-    if (
-      activeTokens.some(
-        (token) => normalizePhone(token.patientPhone) === normalizedPhone,
-      )
-    ) {
-      throw new ApiError(
-        409,
-        "An active token already exists for this phone number in this queue",
-      );
-    }
+  const normalizedPhone = normalizePhone(patientPhone);
+  const activeTokens = await tx
+    .select({ patientPhone: tokens.patientPhone })
+    .from(tokens)
+    .where(
+      and(
+        eq(tokens.queueId, queueId),
+        inArray(tokens.status, ["waiting", "called"]),
+      ),
+    );
 
-    const [updatedQueue] = await tx
-      .update(queues)
-      .set({ lastTokenNumber: sql`${queues.lastTokenNumber} + 1` })
-      .where(eq(queues.id, queueId))
-      .returning({ tokenNumber: queues.lastTokenNumber });
+  if (
+    activeTokens.some(
+      (token) => normalizePhone(token.patientPhone) === normalizedPhone,
+    )
+  ) {
+    throw new ApiError(
+      409,
+      "An active token already exists for this phone number in this queue",
+    );
+  }
 
-    if (!updatedQueue) {
-      throw new Error("Queue token counter update returned no row");
-    }
+  const [updatedQueue] = await tx
+    .update(queues)
+    .set({ lastTokenNumber: sql`${queues.lastTokenNumber} + 1` })
+    .where(eq(queues.id, queueId))
+    .returning({ tokenNumber: queues.lastTokenNumber });
 
-    const [token] = await tx
-      .insert(tokens)
-      .values({
-        queueId,
-        tokenNumber: updatedQueue.tokenNumber,
-        patientName,
-        patientPhone: normalizedPhone,
-        patientEmail: patientEmail ?? null,
-        source,
-        isPriority,
-      })
-      .returning();
+  if (!updatedQueue) {
+    throw new Error("Queue token counter update returned no row");
+  }
 
-    if (!token) {
-      throw new Error("Token insert returned no row");
-    }
+  const [token] = await tx
+    .insert(tokens)
+    .values({
+      queueId,
+      tokenNumber: updatedQueue.tokenNumber,
+      patientName,
+      patientPhone: normalizedPhone,
+      patientEmail: patientEmail ?? null,
+      source,
+      isPriority,
+    })
+    .returning();
 
-    return token;
-  });
+  if (!token) {
+    throw new Error("Token insert returned no row");
+  }
+
+  return token;
+};
+
+const createToken = async (input: CreateTokenInput) =>
+  db.transaction((tx) => createTokenInTransaction(tx, input));
 
 const toPublicToken = (token: typeof tokens.$inferSelect) => ({
   publicId: token.publicId,
@@ -168,4 +175,10 @@ const getPublicToken = async (publicId: string) => {
   };
 };
 
-export { createToken, getPublicToken, toPublicToken, toStaffToken };
+export {
+  createToken,
+  createTokenInTransaction,
+  getPublicToken,
+  toPublicToken,
+  toStaffToken,
+};

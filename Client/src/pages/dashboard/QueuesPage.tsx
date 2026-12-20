@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   Copy,
   Pause,
   Play,
@@ -25,6 +26,7 @@ import { getTodayClinicDate } from "@/lib/formatters";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   changeQueueStatus,
+  cleanupStaleQueues,
   fetchDashboardOverview,
   openDoctorQueue,
   setSelectedQueueId,
@@ -35,7 +37,7 @@ export function QueuesPage() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const user = useAppSelector((state) => state.auth.user);
-  const { clinic, doctors, queues, tokensByQueueId, isMutating } =
+  const { clinic, doctors, queues, schedules, tokensByQueueId, isMutating } =
     useAppSelector((state) => state.dashboard);
 
   const [addPatientOpen, setAddPatientOpen] = useState(false);
@@ -64,7 +66,32 @@ export function QueuesPage() {
   const todaysQueues = accessibleQueues.filter((q) => q.queueDate === today);
   const openTodaysQueues = todaysQueues.filter((q) => q.status === "open");
   const pastQueues = accessibleQueues.filter((q) => q.queueDate !== today);
+  const stalePastQueues = pastQueues.filter((q) => q.status !== "closed");
   const queueByDoctorId = new Map(todaysQueues.map((q) => [q.doctorId, q]));
+  const todayDow = new Date(
+    new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }),
+  ).getDay();
+  const todayScheduleByDoctorId = new Map(
+    schedules
+      .filter((s) => s.dayOfWeek === todayDow)
+      .map((s) => [s.doctorId, s]),
+  );
+
+  const handleCleanupStale = async () => {
+    const result = await dispatch(cleanupStaleQueues());
+    if (cleanupStaleQueues.fulfilled.match(result)) {
+      const { closedQueuesCount, cancelledTokensCount } = result.payload;
+      if (closedQueuesCount > 0) {
+        toast.success(
+          `Closed ${closedQueuesCount} stale ${closedQueuesCount === 1 ? "queue" : "queues"} (${cancelledTokensCount} leftover tokens cancelled)`,
+        );
+      } else {
+        toast.success("No stale queues found");
+      }
+    } else if (result.payload) {
+      toast.error(result.payload.message);
+    }
+  };
 
   const handleOpenQueue = async (doctorId: number) => {
     const result = await dispatch(openDoctorQueue(doctorId));
@@ -225,6 +252,15 @@ export function QueuesPage() {
                               </p>
                               <p className="text-xs text-muted-foreground">
                                 {doctor.specialization}
+                                {(() => {
+                                  const sched = todayScheduleByDoctorId.get(
+                                    doctor.id,
+                                  );
+                                  if (!sched) return "";
+                                  return sched.isActive
+                                    ? ` · Today ${sched.startTime}–${sched.endTime}`
+                                    : " · Off duty today";
+                                })()}
                               </p>
                             </div>
                           </div>
@@ -362,13 +398,46 @@ export function QueuesPage() {
           </CardContent>
         </Card>
 
-        {/* Recent Past Queues */}
+        {/* Recent Past Queues & Stale Cleanup */}
         {pastQueues.length > 0 && (
-          <Card className="border-[#dce7e2]">
-            <CardHeader>
-              <CardTitle className="text-base text-[#1e3f35]">
-                Previous Days&apos; Queues
-              </CardTitle>
+          <Card
+            className={
+              stalePastQueues.length > 0
+                ? "border-[#e7be73]"
+                : "border-[#dce7e2]"
+            }
+          >
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <CardTitle className="text-base text-[#1e3f35]">
+                    Previous Days&apos; Queues
+                  </CardTitle>
+                  {stalePastQueues.length > 0 && (
+                    <Badge variant="paused">
+                      {stalePastQueues.length} stale open/paused
+                    </Badge>
+                  )}
+                </div>
+                {stalePastQueues.length > 0 && (
+                  <p className="flex items-center gap-1.5 text-xs text-[#8a5209]">
+                    <AlertTriangle className="size-3.5 shrink-0" />
+                    Queues left open or paused from earlier days will also close
+                    automatically on sweep, or close them right now in one
+                    click.
+                  </p>
+                )}
+              </div>
+              {canManageQueues && stalePastQueues.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void handleCleanupStale()}
+                  disabled={isMutating}
+                >
+                  Close All Stale Queues ({stalePastQueues.length})
+                </Button>
+              )}
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">

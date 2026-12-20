@@ -5,7 +5,9 @@ export type AuditCategory =
   | "staff"
   | "password"
   | "queue"
-  | "token";
+  | "token"
+  | "schedule"
+  | "visit_request";
 
 export type AuditMetadata = Record<string, string | number | boolean | null>;
 

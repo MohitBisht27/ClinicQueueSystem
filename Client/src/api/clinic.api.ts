@@ -2,13 +2,16 @@ import apiClient from "@/api/axios";
 import type { ApiSuccessResponse } from "@/types/auth.types";
 import type {
   AnalyticsRange,
+  AuditCategory,
   AuditLogsPageResult,
   ClinicAnalyticsReport,
   ClinicProfile,
   ClinicStaffDirectory,
+  DoctorScheduleEntry,
   DoctorSummary,
   ListAuditLogsParams,
   UpdateClinicPayload,
+  UpdateDoctorScheduleItem,
 } from "@/types/dashboard.types";
 
 export const clinicApi = {
@@ -60,6 +63,56 @@ export const clinicApi = {
     const { data } = await apiClient.get<
       ApiSuccessResponse<AuditLogsPageResult>
     >("/clinics/me/audit-logs", { params });
+    return data;
+  },
+
+  async downloadAnalyticsCsv(range: AnalyticsRange): Promise<Blob> {
+    const { data } = await apiClient.get<Blob>(
+      "/clinics/me/analytics/export",
+      {
+        params: { range },
+        responseType: "blob",
+      },
+    );
+    return data;
+  },
+
+  async downloadAuditLogsCsv(category?: AuditCategory): Promise<Blob> {
+    const { data } = await apiClient.get<Blob>(
+      "/clinics/me/audit-logs/export",
+      {
+        params: category ? { category } : undefined,
+        responseType: "blob",
+      },
+    );
+    return data;
+  },
+
+  async listSchedules(): Promise<
+    ApiSuccessResponse<{ schedules: DoctorScheduleEntry[] }>
+  > {
+    const { data } = await apiClient.get<
+      ApiSuccessResponse<{ schedules: DoctorScheduleEntry[] }>
+    >("/clinics/me/schedules");
+    return data;
+  },
+
+  async getDoctorSchedules(
+    doctorId: number,
+  ): Promise<ApiSuccessResponse<{ schedules: DoctorScheduleEntry[] }>> {
+    const { data } = await apiClient.get<
+      ApiSuccessResponse<{ schedules: DoctorScheduleEntry[] }>
+    >(`/doctors/${doctorId}/schedules`);
+    return data;
+  },
+
+  async updateDoctorSchedules(
+    doctorId: number,
+    schedules: UpdateDoctorScheduleItem[],
+  ): Promise<ApiSuccessResponse<{ schedules: DoctorScheduleEntry[] }>> {
+    const { data } = await apiClient.put<
+      ApiSuccessResponse<{ schedules: DoctorScheduleEntry[] }>
+    >(`/doctors/${doctorId}/schedules`, { schedules });
     return data;
   },
 };

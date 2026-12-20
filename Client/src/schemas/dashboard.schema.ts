@@ -5,6 +5,7 @@ import {
   strongPasswordSchema,
 } from "@/schemas/auth.schema";
 import type {
+  CreatePublicVisitRequestPayload,
   CreateStaffPayload,
   CreateStaffTokenPayload,
   JoinPublicQueuePayload,
@@ -76,6 +77,26 @@ export const joinPublicQueueFormSchema = z.object({
 
 export type JoinPublicQueueFormValues = z.infer<
   typeof joinPublicQueueFormSchema
+>;
+
+export const createVisitRequestFormSchema = z.object({
+  patientName: z
+    .string()
+    .trim()
+    .min(1, "Your name is required")
+    .max(100, "Name must be at most 100 characters"),
+  patientPhone: phoneSchema,
+  patientEmail: optionalPatientEmailSchema,
+  reason: z
+    .string()
+    .trim()
+    .min(1, "Please share a brief reason for your visit")
+    .max(200, "Reason must be at most 200 characters"),
+  preferredDoctorId: z.number().int().positive().optional(),
+}) satisfies z.ZodType<CreatePublicVisitRequestPayload>;
+
+export type CreateVisitRequestFormValues = z.infer<
+  typeof createVisitRequestFormSchema
 >;
 
 export const updateClinicFormSchema = z.object({

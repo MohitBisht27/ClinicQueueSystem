@@ -27,8 +27,16 @@ export type {
   ClinicAnalyticsSummary,
   DailyAnalyticsPoint,
   DoctorAnalyticsRow,
+  DoctorScheduleEntry,
   PeakHourPoint,
+  UpdateDoctorScheduleItem,
+  UpdateDoctorSchedulesInput,
 } from "./clinic.types.js";
+export type {
+  AssignVisitRequestInput,
+  CreatePublicVisitRequestInput,
+  VisitRequestStatus,
+} from "./visitRequest.types.js";
 export type { RateLimiterConfig } from "./middleware.types.js";
 export type {
   CreateQueueInput,

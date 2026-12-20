@@ -6,6 +6,7 @@ import {
   BellOff,
   CalendarClock,
   ClipboardList,
+  Inbox,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -72,6 +73,13 @@ const NAV_ITEMS: ReadonlyArray<{
     to: "/queues",
     label: "Queues",
     icon: CalendarClock,
+    roles: ["admin", "receptionist"],
+    soon: false,
+  },
+  {
+    to: "/visit-requests",
+    label: "Visit Requests",
+    icon: Inbox,
     roles: ["admin", "receptionist"],
     soon: false,
   },
@@ -152,6 +160,9 @@ export function DashboardShell({
   const passwordRequests = useAppSelector(
     (state) => state.dashboard.passwordRequests,
   );
+  const pendingVisitRequestsCount = useAppSelector(
+    (state) => state.dashboard.pendingVisitRequestsCount,
+  );
   const isLoadingOverview = useAppSelector(
     (state) => state.dashboard.isLoadingOverview,
   );
@@ -163,6 +174,11 @@ export function DashboardShell({
   const todayDate = getTodayClinicDate();
   const todayQueues = useMemo(
     () => queues.filter((q) => q.queueDate === todayDate),
+    [queues, todayDate],
+  );
+  const stalePastQueues = useMemo(
+    () =>
+      queues.filter((q) => q.queueDate < todayDate && q.status !== "closed"),
     [queues, todayDate],
   );
   const pausedQueues = useMemo(
@@ -288,6 +304,30 @@ export function DashboardShell({
       };
     }
 
+    if (user.role !== "doctor" && pendingVisitRequestsCount > 0) {
+      return {
+        key: `vr-${pendingVisitRequestsCount}`,
+        tone: "warning" as const,
+        title: `${pendingVisitRequestsCount} walk-in visit ${pendingVisitRequestsCount === 1 ? "request awaits" : "requests await"} doctor assignment`,
+        description:
+          "Patients are waiting at reception triage — assign them to an open doctor queue.",
+        actionLabel: "Open Visit Requests",
+        onAction: () => navigate("/visit-requests"),
+      };
+    }
+
+    if (user.role !== "doctor" && stalePastQueues.length > 0) {
+      return {
+        key: `stale-${stalePastQueues.map((q) => q.id).join(",")}`,
+        tone: "warning" as const,
+        title: `${stalePastQueues.length} previous-day ${stalePastQueues.length === 1 ? "queue is" : "queues are"} still open or paused`,
+        description:
+          "Run End-of-Day cleanup under Queues to close leftover queues cleanly.",
+        actionLabel: "Clean Up Queues",
+        onAction: () => navigate("/queues"),
+      };
+    }
+
     if (user.role !== "doctor" && pausedQueues.length > 0) {
       return {
         key: `paused-${pausedQueues.map((q) => q.id).join(",")}`,
@@ -323,6 +363,8 @@ export function DashboardShell({
     navigate,
     pausedQueues,
     pendingPasswordCount,
+    pendingVisitRequestsCount,
+    stalePastQueues,
     user,
   ]);
 
@@ -506,6 +548,13 @@ export function DashboardShell({
                   pendingPasswordCount > 0 && (
                     <span className="rounded-full bg-[#fef6e6] px-2 py-0.5 text-[10px] font-semibold text-[#945a0c] border border-[#f3d49b]">
                       {pendingPasswordCount}
+                    </span>
+                  )}
+                {!collapsed &&
+                  item.to === "/visit-requests" &&
+                  pendingVisitRequestsCount > 0 && (
+                    <span className="rounded-full bg-[#fef6e6] px-2 py-0.5 text-[10px] font-semibold text-[#945a0c] border border-[#f3d49b]">
+                      {pendingVisitRequestsCount}
                     </span>
                   )}
               </NavLink>

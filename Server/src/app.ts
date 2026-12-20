@@ -14,6 +14,7 @@ import doctorRouter from "./routes/doctor.routes.js";
 import publicQueueRouter from "./routes/publicQueue.routes.js";
 import queueRouter from "./routes/queue.routes.js";
 import staffRouter from "./routes/staff.routes.js";
+import visitRequestRouter from "./routes/visitRequest.routes.js";
 const app = express();
 
 app.set("trust proxy", 1);
@@ -55,6 +56,7 @@ app.use("/api", clinicRouter);
 app.use("/api", doctorRouter);
 app.use("/api", staffRouter);
 app.use("/api/queues", queueRouter);
+app.use("/api/visit-requests", visitRequestRouter);
 app.use("/api/public", publicQueueRouter);
 
 app.use((req, _res, next) => {

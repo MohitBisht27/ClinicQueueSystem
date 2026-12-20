@@ -16,6 +16,7 @@ export type TokenSource = "walk_in" | "appointment";
 
 export interface ClinicProfile {
   id: number;
+  publicId: string;
   name: string;
   address: string;
   phone: string;
@@ -274,7 +275,9 @@ export type AuditCategory =
   | "staff"
   | "password"
   | "queue"
-  | "token";
+  | "token"
+  | "schedule"
+  | "visit_request";
 
 export interface AuditLogEntry {
   id: number;
@@ -307,4 +310,90 @@ export interface ListAuditLogsParams {
   category?: AuditCategory;
   page?: number;
   limit?: number;
+}
+
+export interface StaleCleanupResult {
+  closedQueuesCount: number;
+  cancelledTokensCount: number;
+  closedQueueIds: number[];
+}
+
+export interface DoctorScheduleEntry {
+  id: number;
+  clinicId: number;
+  doctorId: number;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  isActive: boolean;
+}
+
+export interface UpdateDoctorScheduleItem {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  isActive: boolean;
+}
+
+export type VisitRequestStatus = "pending" | "assigned" | "cancelled";
+
+export interface PublicClinicCheckInInfo {
+  publicId: string;
+  name: string;
+  address: string;
+  openQueuesCount: number;
+  doctors: Array<{
+    id: number;
+    name: string;
+    specialization: string;
+  }>;
+}
+
+export interface CreatePublicVisitRequestPayload {
+  patientName: string;
+  patientPhone: string;
+  patientEmail?: string;
+  reason: string;
+  preferredDoctorId?: number;
+}
+
+export interface PublicVisitRequestDetails {
+  publicId: string;
+  status: VisitRequestStatus;
+  clinicName: string;
+  clinicAddress?: string;
+  pendingPosition?: number | null;
+  assignedDoctorName?: string | null;
+  assignedSpecialization?: string | null;
+  assignedTokenPublicId?: string | null;
+  assignedTokenNumber?: number | null;
+  assignedAt?: string | null;
+  createdAt: string;
+}
+
+export interface StaffVisitRequestRecord {
+  id: number;
+  publicId: string;
+  clinicId: number;
+  patientName: string;
+  patientPhone: string;
+  patientEmail: string | null;
+  reason: string;
+  preferredDoctorId: number | null;
+  preferredDoctorName: string | null;
+  status: VisitRequestStatus;
+  assignedDoctorId: number | null;
+  assignedDoctorName: string | null;
+  assignedSpecialization: string | null;
+  assignedQueueId: number | null;
+  assignedTokenPublicId: string | null;
+  assignedTokenNumber: number | null;
+  assignedAt: string | null;
+  createdAt: string;
+}
+
+export interface AssignVisitRequestPayload {
+  queueId: number;
+  source: TokenSource;
+  isPriority: boolean;
 }

@@ -8,6 +8,7 @@ import type {
   DoctorAnalyticsRow,
   PeakHourPoint,
 } from "../types/index.js";
+import { buildCsvDocument } from "../utils/csv.js";
 import { todayInClinicTimezone } from "../utils/data.js";
 
 const CLINIC_TIMEZONE = "Asia/Kolkata" as const;
@@ -233,7 +234,102 @@ const getClinicAnalytics = async (
   };
 };
 
+const exportClinicAnalyticsCsv = async (
+  clinicId: number,
+  range: AnalyticsRange,
+): Promise<{ filename: string; csv: string }> => {
+  const report = await getClinicAnalytics(clinicId, range);
+
+  const rows: Array<Array<string | number | boolean | null | undefined>> = [
+    ["Clinic Queue Analytics Report (Counts & Durations Only — No Patient PII)"],
+    ["Range", report.range, "Start Date", report.startDate, "End Date", report.endDate, "Timezone", report.timezone],
+    [],
+    ["SUMMARY METRICS"],
+    [
+      "Total Patients",
+      "Completed",
+      "Waiting",
+      "Called",
+      "Skipped",
+      "Cancelled",
+      "No-Show",
+      "Walk-In",
+      "Appointment",
+      "Priority",
+      "Completion Rate (%)",
+      "No-Show Rate (%)",
+      "Avg Wait (min)",
+      "Avg Consultation (min)",
+      "Peak Hour",
+    ],
+    [
+      report.summary.totalTokens,
+      report.summary.completedCount,
+      report.summary.waitingCount,
+      report.summary.calledCount,
+      report.summary.skippedCount,
+      report.summary.cancelledCount,
+      report.summary.noShowCount,
+      report.summary.walkInCount,
+      report.summary.appointmentCount,
+      report.summary.priorityCount,
+      report.summary.completionRate,
+      report.summary.noShowRate,
+      report.summary.avgWaitMinutes ?? "",
+      report.summary.avgConsultationMinutes ?? "",
+      report.summary.peakHour
+        ? `${report.summary.peakHour.label} (${report.summary.peakHour.count})`
+        : "",
+    ],
+    [],
+    ["DAILY BREAKDOWN"],
+    ["Date", "Total", "Completed", "Active", "Cancelled/No-Show", "Avg Wait (min)"],
+    ...report.daily.map((d) => [
+      d.date,
+      d.total,
+      d.completed,
+      d.active,
+      d.cancelledOrNoShow,
+      d.avgWaitMinutes ?? "",
+    ]),
+    [],
+    ["PER-DOCTOR PERFORMANCE"],
+    [
+      "Doctor",
+      "Specialization",
+      "Queues Opened",
+      "Total",
+      "Completed",
+      "Active",
+      "No-Show",
+      "Cancelled",
+      "No-Show Rate (%)",
+      "Avg Wait (min)",
+      "Avg Consultation (min)",
+    ],
+    ...report.doctors.map((doc) => [
+      doc.doctorName,
+      doc.specialization,
+      doc.queuesOpened,
+      doc.totalTokens,
+      doc.completedCount,
+      doc.waitingCount,
+      doc.noShowCount,
+      doc.cancelledCount,
+      doc.noShowRate,
+      doc.avgWaitMinutes ?? "",
+      doc.avgConsultationMinutes ?? "",
+    ]),
+  ];
+
+  return {
+    filename: `clinic-analytics-${report.range}-${report.endDate}.csv`,
+    csv: buildCsvDocument(rows),
+  };
+};
+
 export {
+  exportClinicAnalyticsCsv,
   getClinicAnalytics,
   resolveAnalyticsDateWindow,
   toPercentage,

@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import {
+  cleanupClinicStaleQueues,
   createQueue,
   createQueueToken,
   listQueues,
@@ -161,9 +162,27 @@ const markQueueTokenNoShowController: RequestHandler<{
     .json(new ApiResponse(200, { token }, "Token marked no-show"));
 });
 
+const cleanupStaleQueuesController: RequestHandler = asyncHandler(
+  async (req, res) => {
+    const result = await cleanupClinicStaleQueues(getAuthUser(req));
+    res
+      .status(200)
+      .json(
+        new ApiResponse(
+          200,
+          result,
+          result.closedQueuesCount > 0
+            ? `Closed ${result.closedQueuesCount} stale queue(s)`
+            : "No stale queues found",
+        ),
+      );
+  },
+);
+
 export {
   cancelQueueTokenController,
   callNextTokenController,
+  cleanupStaleQueuesController,
   completeQueueTokenController,
   createQueueController,
   createQueueTokenController,

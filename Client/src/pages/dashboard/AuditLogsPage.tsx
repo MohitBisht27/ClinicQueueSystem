@@ -3,8 +3,10 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Download,
   ShieldCheck,
 } from "lucide-react";
+import { toast } from "sonner";
 import { extractApiError } from "@/api/axios";
 import { clinicApi } from "@/api/clinic.api";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
@@ -13,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { triggerBlobDownload } from "@/lib/download";
 import { formatDateTime } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type {
@@ -29,17 +32,21 @@ const CATEGORY_FILTERS: ReadonlyArray<{
   { value: "all", label: "All Activity" },
   { value: "clinic", label: "Clinic" },
   { value: "staff", label: "Staff" },
+  { value: "schedule", label: "Schedules" },
   { value: "password", label: "Passwords" },
   { value: "queue", label: "Queues" },
   { value: "token", label: "Tokens" },
+  { value: "visit_request", label: "Visit Requests" },
 ];
 
 const CATEGORY_BADGE_STYLES: Record<AuditCategory, string> = {
   clinic: "border-[#b8d8f0] bg-[#e9f4fc] text-[#17507a]",
   staff: "border-[#c7d2fe] bg-[#eef2ff] text-[#3730a3]",
+  schedule: "border-[#d8c8f5] bg-[#f3effc] text-[#55328f]",
   password: "border-[#f3d49b] bg-[#fef6e6] text-[#945a0c]",
   queue: "border-[#bce3d2] bg-[#e6f5ee] text-[#1c5c44]",
   token: "border-[#e6d1c6] bg-[#fcf2ec] text-[#8a4320]",
+  visit_request: "border-[#b5e4db] bg-[#e6f7f4] text-[#135c50]",
 };
 
 const PAGE_LIMIT = 20;
@@ -51,10 +58,28 @@ export function AuditLogsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [isExporting, setIsExporting] = useState(false);
 
   const handleRefresh = useCallback(() => {
     setRefreshTick((prev) => prev + 1);
   }, []);
+
+  const handleExportCsv = async () => {
+    setIsExporting(true);
+    try {
+      const selectedCategory = category === "all" ? undefined : category;
+      const blob = await clinicApi.downloadAuditLogsCsv(selectedCategory);
+      triggerBlobDownload(
+        blob,
+        `clinic-audit-logs-${selectedCategory ?? "all"}.csv`,
+      );
+      toast.success("Audit log CSV downloaded");
+    } catch (err) {
+      toast.error(extractApiError(err).message);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const handleCategoryChange = (nextCategory: CategoryFilter) => {
     setCategory(nextCategory);
@@ -101,6 +126,20 @@ export function AuditLogsPage() {
       subtitle="Chronological record of clinic, staff, password, queue, and token activity"
       onRefresh={handleRefresh}
       isRefreshing={isLoading}
+      actions={
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void handleExportCsv()}
+          disabled={isExporting || isLoading}
+        >
+          <Download className="size-4" />
+          <span className="hidden sm:inline">
+            {isExporting ? "Exporting..." : "Export CSV"}
+          </span>
+        </Button>
+      }
     >
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dce7e2] bg-[#f8fbfa] px-4 py-2.5 text-xs text-[#355449]">

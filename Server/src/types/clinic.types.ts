@@ -64,3 +64,24 @@ export type ClinicAnalyticsReport = {
   peakHours: PeakHourPoint[];
   doctors: DoctorAnalyticsRow[];
 };
+
+export type DoctorScheduleEntry = {
+  id: number;
+  clinicId: number;
+  doctorId: number;
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  isActive: boolean;
+};
+
+export type UpdateDoctorScheduleItem = {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  isActive: boolean;
+};
+
+export type UpdateDoctorSchedulesInput = {
+  schedules: UpdateDoctorScheduleItem[];
+};

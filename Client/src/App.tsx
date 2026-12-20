@@ -19,6 +19,7 @@ import { OverviewPage } from "@/pages/dashboard/OverviewPage";
 import { QueuesPage } from "@/pages/dashboard/QueuesPage";
 import { SettingsPage } from "@/pages/dashboard/SettingsPage";
 import { StaffPage } from "@/pages/dashboard/StaffPage";
+import { VisitRequestsPage } from "@/pages/dashboard/VisitRequestsPage";
 import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { PublicDisplayPage } from "@/pages/PublicDisplayPage";
@@ -26,6 +27,10 @@ import {
   PublicQueueJoinPage,
   PublicTokenTrackerPage,
 } from "@/pages/PublicQueuePages";
+import {
+  PublicClinicVisitRequestPage,
+  PublicVisitRequestStatusPage,
+} from "@/pages/PublicVisitRequestPages";
 import { RegisterPage } from "@/pages/RegisterPage";
 import { ResetPasswordPage } from "@/pages/ResetPasswordPage";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -40,6 +45,7 @@ function AppRoutes() {
     const isPublicPatientRoute =
       pathname.startsWith("/q/") ||
       pathname.startsWith("/t/") ||
+      pathname.startsWith("/v/") ||
       pathname.startsWith("/display/");
     if (isBootstrapping && !isPublicPatientRoute) {
       void dispatch(fetchCurrentUser());
@@ -50,6 +56,11 @@ function AppRoutes() {
     <Routes>
       <Route path="/q/:publicId" element={<PublicQueueJoinPage />} />
       <Route path="/t/:publicId" element={<PublicTokenTrackerPage />} />
+      <Route
+        path="/v/clinic/:clinicPublicId"
+        element={<PublicClinicVisitRequestPage />}
+      />
+      <Route path="/v/:publicId" element={<PublicVisitRequestStatusPage />} />
       <Route path="/display/:publicId" element={<PublicDisplayPage />} />
 
       <Route element={<PublicOnlyRoute />}>
@@ -66,6 +77,7 @@ function AppRoutes() {
 
         <Route element={<DeskOrAdminRoute />}>
           <Route path="/queues" element={<QueuesPage />} />
+          <Route path="/visit-requests" element={<VisitRequestsPage />} />
         </Route>
 
         <Route element={<AdminOnlyRoute />}>

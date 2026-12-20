@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   cancelQueueTokenController,
   callNextTokenController,
+  cleanupStaleQueuesController,
   completeQueueTokenController,
   createQueueController,
   createQueueTokenController,
@@ -36,6 +37,12 @@ router.post(
   createQueueController,
 );
 router.get("/", requireAuth, listQueuesController);
+router.post(
+  "/cleanup-stale",
+  requireAuth,
+  requireRole("admin", "receptionist"),
+  cleanupStaleQueuesController,
+);
 router.get(
   "/:id/tokens",
   requireAuth,

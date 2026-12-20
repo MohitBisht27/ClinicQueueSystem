@@ -1,9 +1,12 @@
 import { Router } from "express";
 import {
+  exportClinicAnalyticsCsvController,
+  exportClinicAuditLogsCsvController,
   getClinicAnalyticsController,
   getClinicAuditLogsController,
   getClinicStaffDirectoryController,
   getCurrentClinicController,
+  listClinicSchedulesController,
   updateCurrentClinicController,
 } from "../controllers/clinic.controller.js";
 import { requireAuth } from "../middleware/auth.middleware.js";
@@ -34,10 +37,27 @@ router.get(
   getClinicAnalyticsController,
 );
 router.get(
+  "/clinics/me/analytics/export",
+  requireAuth,
+  requireRole("admin"),
+  exportClinicAnalyticsCsvController,
+);
+router.get(
   "/clinics/me/audit-logs",
   requireAuth,
   requireRole("admin"),
   getClinicAuditLogsController,
+);
+router.get(
+  "/clinics/me/audit-logs/export",
+  requireAuth,
+  requireRole("admin"),
+  exportClinicAuditLogsCsvController,
+);
+router.get(
+  "/clinics/me/schedules",
+  requireAuth,
+  listClinicSchedulesController,
 );
 
 export default router;

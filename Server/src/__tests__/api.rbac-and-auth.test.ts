@@ -1,4 +1,4 @@
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import request from "supertest";
 import app from "../app.js";
 import { db, pool } from "../config/db.js";
@@ -6,11 +6,13 @@ import {
   auditLogs,
   clinics,
   doctors,
+  doctorSchedules,
   passwordChangeRequests,
   passwordResetTokens,
   queues,
   tokens,
   users,
+  visitRequests,
 } from "../drizzle/schema.js";
 
 const STRONG_PASSWORD = "ClinicTest!2026Strong";
@@ -183,6 +185,13 @@ describe("API Option-1 RBAC, Phone Normalization & Password Governance", () => {
           .from(users)
           .where(inArray(users.clinicId, createdClinicIds));
         const userIds = clinicUsers.map((u) => u.id);
+
+        await tx
+          .delete(visitRequests)
+          .where(inArray(visitRequests.clinicId, createdClinicIds));
+        await tx
+          .delete(doctorSchedules)
+          .where(inArray(doctorSchedules.clinicId, createdClinicIds));
 
         if (queueIds.length > 0) {
           await tx.delete(tokens).where(inArray(tokens.queueId, queueIds));
@@ -652,5 +661,205 @@ describe("API Option-1 RBAC, Phone Normalization & Password Governance", () => {
     }>;
     expect(pwLogs.length).toBeGreaterThan(0);
     expect(pwLogs.every((entry) => entry.category === "password")).toBe(true);
+  });
+
+  it("exports non-PII analytics and audit CSV reports for Admin only", async () => {
+    await request(app)
+      .get("/api/clinics/me/analytics/export?range=7d")
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .expect(403);
+    await request(app)
+      .get("/api/clinics/me/audit-logs/export")
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .expect(403);
+
+    const analyticsCsv = await request(app)
+      .get("/api/clinics/me/analytics/export?range=7d")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+    expect(analyticsCsv.headers["content-type"]).toContain("text/csv");
+    expect(analyticsCsv.text).toContain("SUMMARY METRICS");
+    expect(analyticsCsv.text).toContain("PER-DOCTOR PERFORMANCE");
+    expect(analyticsCsv.text).not.toContain("Walkin Patient One");
+    expect(analyticsCsv.text).not.toContain("9876500010");
+
+    const auditCsv = await request(app)
+      .get("/api/clinics/me/audit-logs/export?category=token")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+    expect(auditCsv.headers["content-type"]).toContain("text/csv");
+    expect(auditCsv.text).toContain("token.completed");
+  });
+
+  it("manages doctor duty schedules with Admin-only writes and audit logs", async () => {
+    await request(app)
+      .put(`/api/doctors/${doctorADoctorId}/schedules`)
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .send({
+        schedules: [
+          { dayOfWeek: 1, startTime: "09:00", endTime: "17:00", isActive: true },
+        ],
+      })
+      .expect(403);
+
+    const updateRes = await request(app)
+      .put(`/api/doctors/${doctorADoctorId}/schedules`)
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .send({
+        schedules: [
+          { dayOfWeek: 1, startTime: "09:00", endTime: "13:00", isActive: true },
+          { dayOfWeek: 3, startTime: "14:00", endTime: "18:00", isActive: true },
+        ],
+      })
+      .expect(200);
+    expect(updateRes.body.data.schedules).toHaveLength(2);
+
+    const clinicSchedules = await request(app)
+      .get("/api/clinics/me/schedules")
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .expect(200);
+    expect(
+      (clinicSchedules.body.data.schedules as Array<{ doctorId: number }>).some(
+        (s) => s.doctorId === doctorADoctorId,
+      ),
+    ).toBe(true);
+  });
+
+  it("supports multi-doctor public visit requests, duplicate protection, and reception assignment", async () => {
+    const clinicRes = await request(app)
+      .get("/api/clinics/me")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+    const clinicPublicId = clinicRes.body.data.clinic.publicId as string;
+
+    const publicInfo = await request(app)
+      .get(`/api/public/clinics/${clinicPublicId}`)
+      .expect(200);
+    expect(publicInfo.body.data.clinic.openQueuesCount).toBeGreaterThanOrEqual(
+      1,
+    );
+
+    const submit1 = await request(app)
+      .post(`/api/public/clinics/${clinicPublicId}/visit-requests`)
+      .send({
+        patientName: "Walkin Triage Patient",
+        patientPhone: "9876544444",
+        reason: "Routine follow-up",
+        preferredDoctorId: doctorADoctorId,
+      })
+      .expect(201);
+    const visitPublicId = submit1.body.data.visitRequest.publicId as string;
+
+    // Canonical duplicate phone guard blocks +91 while pending
+    await request(app)
+      .post(`/api/public/clinics/${clinicPublicId}/visit-requests`)
+      .send({
+        patientName: "Walkin Triage Patient",
+        patientPhone: "+919876544444",
+        reason: "Duplicate attempt",
+      })
+      .expect(409);
+
+    const publicStatusBefore = await request(app)
+      .get(`/api/public/visit-requests/${visitPublicId}`)
+      .expect(200);
+    expect(publicStatusBefore.body.data.visitRequest.status).toBe("pending");
+    expect(publicStatusBefore.body.data.visitRequest.pendingPosition).toBe(1);
+    expect(JSON.stringify(publicStatusBefore.body.data)).not.toContain(
+      "9876544444",
+    );
+
+    // Doctor cannot operate visit requests triage desk
+    await request(app)
+      .get("/api/visit-requests")
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .expect(403);
+
+    const listPending = await request(app)
+      .get("/api/visit-requests?status=pending")
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .expect(200);
+    const requestId = listPending.body.data.visitRequests[0].id as number;
+
+    const assignRes = await request(app)
+      .post(`/api/visit-requests/${requestId}/assign`)
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .send({
+        queueId: doctorAQueueId,
+        source: "walk_in",
+        isPriority: true,
+      })
+      .expect(200);
+    expect(assignRes.body.data.visitRequest.status).toBe("assigned");
+    expect(assignRes.body.data.token.tokenNumber).toBeGreaterThanOrEqual(2);
+
+    const publicStatusAfter = await request(app)
+      .get(`/api/public/visit-requests/${visitPublicId}`)
+      .expect(200);
+    expect(publicStatusAfter.body.data.visitRequest.status).toBe("assigned");
+    expect(
+      publicStatusAfter.body.data.visitRequest.assignedTokenPublicId,
+    ).toBe(assignRes.body.data.token.publicId);
+
+    // Cancel flow on a second visit request
+    await request(app)
+      .post(`/api/public/clinics/${clinicPublicId}/visit-requests`)
+      .send({
+        patientName: "Cancelled Triage Patient",
+        patientPhone: "9876544445",
+        reason: "Changed mind",
+      })
+      .expect(201);
+    const listPending2 = await request(app)
+      .get("/api/visit-requests?status=pending")
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+    const cancelId = listPending2.body.data.visitRequests[0].id as number;
+
+    const cancelRes = await request(app)
+      .patch(`/api/visit-requests/${cancelId}/cancel`)
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .expect(200);
+    expect(cancelRes.body.data.visitRequest.status).toBe("cancelled");
+  });
+
+  it("closes stale previous-day queues and cancels leftover tokens via cleanup-stale", async () => {
+    // Seed a waiting token on Doctor A2's queue, then backdate the queue to 2020-01-01
+    await request(app)
+      .post(`/api/queues/${doctorA2QueueId}/tokens`)
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .send({
+        patientName: "Yesterday Leftover Patient",
+        patientPhone: "9876599999",
+        source: "walk_in",
+        isPriority: false,
+      })
+      .expect(201);
+
+    await db
+      .update(queues)
+      .set({ queueDate: "2020-01-01" })
+      .where(eq(queues.id, doctorA2QueueId));
+
+    // Doctor cannot invoke desk cleanup
+    await request(app)
+      .post("/api/queues/cleanup-stale")
+      .set("Authorization", `Bearer ${doctorAToken}`)
+      .expect(403);
+
+    const cleanupRes = await request(app)
+      .post("/api/queues/cleanup-stale")
+      .set("Authorization", `Bearer ${receptionistAToken}`)
+      .expect(200);
+    expect(cleanupRes.body.data.closedQueuesCount).toBeGreaterThanOrEqual(1);
+    expect(cleanupRes.body.data.cancelledTokensCount).toBeGreaterThanOrEqual(1);
+    expect(cleanupRes.body.data.closedQueueIds).toContain(doctorA2QueueId);
+
+    const tokensAfter = await request(app)
+      .get(`/api/queues/${doctorA2QueueId}/tokens`)
+      .set("Authorization", `Bearer ${adminAToken}`)
+      .expect(200);
+    expect(tokensAfter.body.data.queue.status).toBe("closed");
+    expect(tokensAfter.body.data.tokens[0].status).toBe("cancelled");
   });
 });

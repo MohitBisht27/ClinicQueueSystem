@@ -6,6 +6,7 @@ import {
   toRoundedOneDecimal,
 } from "../services/analytics.service.js";
 import { ApiError } from "../utils/ApiError.js";
+import { buildCsvDocument, escapeCsvCell } from "../utils/csv.js";
 import { signToken, verifyToken } from "../utils/jwt.js";
 import { sendPatientTurnEmail } from "../utils/mailer.js";
 import { normalizePhone } from "../utils/phone.js";
@@ -15,6 +16,7 @@ import {
   phoneSchema,
   strongPasswordSchema,
 } from "../validators/common.validator.js";
+import { updateDoctorSchedulesSchema } from "../validators/doctor.validator.js";
 
 describe("normalizePhone", () => {
   it("normalizes 10-digit Indian numbers and +91/91 numbers identically", () => {
@@ -140,5 +142,50 @@ describe("patient email notification helpers", () => {
 
     expect(result.channel).toBe("email");
     expect(typeof result.delivered).toBe("boolean");
+  });
+});
+
+describe("csv helpers", () => {
+  it("neutralizes spreadsheet formula prefixes and quotes special characters", () => {
+    expect(escapeCsvCell("=SUM(A1:A2)")).toBe("'=SUM(A1:A2)");
+    expect(escapeCsvCell("+cmd")).toBe("'+cmd");
+    expect(escapeCsvCell('-2+3')).toBe("'-2+3");
+    expect(escapeCsvCell("@hack")).toBe("'@hack");
+    expect(escapeCsvCell('Hello, "World"')).toBe('"Hello, ""World"""');
+
+    const csv = buildCsvDocument([
+      ["Col A", "Col B"],
+      ["plain", "=1+1"],
+    ]);
+    expect(csv.startsWith("\uFEFFCol A,Col B\r\nplain,'=1+1\r\n")).toBe(true);
+  });
+});
+
+describe("doctor schedules validator", () => {
+  it("validates 24-hour intervals and prevents duplicate weekdays", () => {
+    expect(
+      updateDoctorSchedulesSchema.safeParse({
+        schedules: [
+          { dayOfWeek: 1, startTime: "09:00", endTime: "17:00", isActive: true },
+        ],
+      }).success,
+    ).toBe(true);
+
+    expect(
+      updateDoctorSchedulesSchema.safeParse({
+        schedules: [
+          { dayOfWeek: 1, startTime: "17:00", endTime: "09:00", isActive: true },
+        ],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      updateDoctorSchedulesSchema.safeParse({
+        schedules: [
+          { dayOfWeek: 1, startTime: "09:00", endTime: "12:00", isActive: true },
+          { dayOfWeek: 1, startTime: "13:00", endTime: "17:00", isActive: true },
+        ],
+      }).success,
+    ).toBe(false);
   });
 });

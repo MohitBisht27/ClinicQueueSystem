@@ -1,11 +1,18 @@
 import type { RequestHandler } from "express";
-import { getClinicAnalytics } from "../services/analytics.service.js";
-import { listAuditLogs } from "../services/audit.service.js";
+import {
+  exportClinicAnalyticsCsv,
+  getClinicAnalytics,
+} from "../services/analytics.service.js";
+import {
+  exportAuditLogsCsv,
+  listAuditLogs,
+} from "../services/audit.service.js";
 import {
   getClinic,
   getClinicStaffDirectory,
   updateClinic,
 } from "../services/clinic.service.js";
+import { listClinicSchedules } from "../services/doctor.service.js";
 import type { UpdateClinicInput } from "../types/index.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
@@ -107,10 +114,84 @@ const getClinicAuditLogsController: RequestHandler = asyncHandler(
   },
 );
 
+const exportClinicAnalyticsCsvController: RequestHandler = asyncHandler(
+  async (req, res) => {
+    if (!req.user) {
+      throw new ApiError(401, "Authentication required");
+    }
+
+    const parsed = analyticsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      throw new ApiError(
+        400,
+        "Request validation failed",
+        parsed.error.issues.map(
+          (issue) => `${issue.path.join(".")}: ${issue.message}`,
+        ),
+      );
+    }
+
+    const { filename, csv } = await exportClinicAnalyticsCsv(
+      req.user.clinicId,
+      parsed.data.range,
+    );
+    res
+      .status(200)
+      .setHeader("Content-Type", "text/csv; charset=utf-8")
+      .setHeader("Content-Disposition", `attachment; filename="${filename}"`)
+      .send(csv);
+  },
+);
+
+const exportClinicAuditLogsCsvController: RequestHandler = asyncHandler(
+  async (req, res) => {
+    if (!req.user) {
+      throw new ApiError(401, "Authentication required");
+    }
+
+    const parsed = auditLogsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      throw new ApiError(
+        400,
+        "Request validation failed",
+        parsed.error.issues.map(
+          (issue) => `${issue.path.join(".")}: ${issue.message}`,
+        ),
+      );
+    }
+
+    const { filename, csv } = await exportAuditLogsCsv(
+      req.user.clinicId,
+      parsed.data.category,
+    );
+    res
+      .status(200)
+      .setHeader("Content-Type", "text/csv; charset=utf-8")
+      .setHeader("Content-Disposition", `attachment; filename="${filename}"`)
+      .send(csv);
+  },
+);
+
+const listClinicSchedulesController: RequestHandler = asyncHandler(
+  async (req, res) => {
+    if (!req.user) {
+      throw new ApiError(401, "Authentication required");
+    }
+
+    const schedules = await listClinicSchedules(req.user.clinicId);
+    res
+      .status(200)
+      .json(new ApiResponse(200, { schedules }, "Clinic schedules retrieved"));
+  },
+);
+
 export {
+  exportClinicAnalyticsCsvController,
+  exportClinicAuditLogsCsvController,
   getClinicAnalyticsController,
   getClinicAuditLogsController,
   getClinicStaffDirectoryController,
   getCurrentClinicController,
+  listClinicSchedulesController,
   updateCurrentClinicController,
 };

@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   Clock,
+  Download,
   ShieldCheck,
   Timer,
   UserX,
   Users,
 } from "lucide-react";
+import { toast } from "sonner";
 import { clinicApi } from "@/api/clinic.api";
 import { extractApiError } from "@/api/axios";
 import {
@@ -20,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { triggerBlobDownload } from "@/lib/download";
 import { formatMinutesMetric, formatShortDate } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 import type {
@@ -39,10 +42,27 @@ export function AnalyticsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [isExporting, setIsExporting] = useState(false);
 
   const handleRefresh = useCallback(() => {
     setRefreshTick((prev) => prev + 1);
   }, []);
+
+  const handleExportCsv = async () => {
+    setIsExporting(true);
+    try {
+      const blob = await clinicApi.downloadAnalyticsCsv(range);
+      triggerBlobDownload(
+        blob,
+        `clinic-analytics-${range}-${report?.endDate ?? "report"}.csv`,
+      );
+      toast.success("Analytics CSV downloaded");
+    } catch (err) {
+      toast.error(extractApiError(err).message);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   useEffect(() => {
     let isCancelled = false;
@@ -73,26 +93,40 @@ export function AnalyticsPage() {
   }, [range, refreshTick]);
 
   const headerActions = (
-    <div
-      role="group"
-      aria-label="Analytics date range"
-      className="inline-flex rounded-xl border border-[#dce7e2] bg-white p-1"
-    >
-      {RANGE_OPTIONS.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          onClick={() => setRange(option.value)}
-          className={cn(
-            "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
-            range === option.value
-              ? "bg-[#1f5e48] text-white shadow-xs"
-              : "text-[#355449] hover:bg-[#eff6f3]",
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
+    <div className="flex flex-wrap items-center gap-2">
+      <div
+        role="group"
+        aria-label="Analytics date range"
+        className="inline-flex rounded-xl border border-[#dce7e2] bg-white p-1"
+      >
+        {RANGE_OPTIONS.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => setRange(option.value)}
+            className={cn(
+              "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
+              range === option.value
+                ? "bg-[#1f5e48] text-white shadow-xs"
+                : "text-[#355449] hover:bg-[#eff6f3]",
+            )}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => void handleExportCsv()}
+        disabled={isExporting || isLoading}
+      >
+        <Download className="size-4" />
+        <span className="hidden sm:inline">
+          {isExporting ? "Exporting..." : "Export CSV"}
+        </span>
+      </Button>
     </div>
   );
 

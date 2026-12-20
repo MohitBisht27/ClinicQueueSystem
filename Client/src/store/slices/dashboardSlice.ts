@@ -3,6 +3,7 @@ import { extractApiError } from "@/api/axios";
 import { clinicApi } from "@/api/clinic.api";
 import { queueApi } from "@/api/queue.api";
 import { staffApi } from "@/api/staff.api";
+import { visitRequestApi } from "@/api/visitRequest.api";
 import { forceLogout, logoutUser } from "@/store/slices/authSlice";
 import type { ApiErrorPayload, PublicUser } from "@/types/auth.types";
 import type {
@@ -11,6 +12,7 @@ import type {
   ClinicStaffDirectory,
   CreateStaffPayload,
   CreateStaffTokenPayload,
+  DoctorScheduleEntry,
   DoctorSummary,
   NotificationDelivery,
   QueueListItem,
@@ -18,7 +20,9 @@ import type {
   QueueTokenRecord,
   QueueTokensDetail,
   ResetStaffPasswordPayload,
+  StaleCleanupResult,
   UpdateClinicPayload,
+  UpdateDoctorScheduleItem,
   UpdateStaffPayload,
 } from "@/types/dashboard.types";
 
@@ -28,6 +32,8 @@ interface DashboardState {
   clinic: ClinicProfile | null;
   directory: ClinicStaffDirectory | null;
   passwordRequests: AdminPasswordRequestRecord[];
+  schedules: DoctorScheduleEntry[];
+  pendingVisitRequestsCount: number;
   doctors: DoctorSummary[];
   queues: QueueListItem[];
   tokensByQueueId: Record<number, QueueTokenRecord[]>;
@@ -43,6 +49,8 @@ const initialState: DashboardState = {
   clinic: null,
   directory: null,
   passwordRequests: [],
+  schedules: [],
+  pendingVisitRequestsCount: 0,
   doctors: [],
   queues: [],
   tokensByQueueId: {},
@@ -59,6 +67,8 @@ export const fetchDashboardOverview = createAsyncThunk<
     clinic: ClinicProfile;
     directory: ClinicStaffDirectory | null;
     passwordRequests: AdminPasswordRequestRecord[];
+    schedules: DoctorScheduleEntry[];
+    pendingVisitRequestsCount: number;
     doctors: DoctorSummary[];
     queues: QueueListItem[];
     tokensByQueueId: Record<number, QueueTokenRecord[]>;
@@ -76,17 +86,29 @@ export const fetchDashboardOverview = createAsyncThunk<
       };
       const isAdmin = state.auth?.user?.role === "admin";
       const isDoctor = state.auth?.user?.role === "doctor";
+      const canDesk = isAdmin || state.auth?.user?.role === "receptionist";
       const userId = state.auth?.user?.id;
       const selectedId = state.dashboard?.selectedQueueId ?? null;
 
-      const [clinicRes, dirRes, pwReqRes, doctorsRes, queuesRes] =
-        await Promise.all([
-          clinicApi.getMyClinic(),
-          isAdmin ? clinicApi.getStaffDirectory() : Promise.resolve(null),
-          isAdmin ? staffApi.listPasswordRequests() : Promise.resolve(null),
-          clinicApi.listDoctors(),
-          queueApi.listQueues(),
-        ]);
+      const [
+        clinicRes,
+        dirRes,
+        pwReqRes,
+        schedulesRes,
+        visitReqRes,
+        doctorsRes,
+        queuesRes,
+      ] = await Promise.all([
+        clinicApi.getMyClinic(),
+        isAdmin ? clinicApi.getStaffDirectory() : Promise.resolve(null),
+        isAdmin ? staffApi.listPasswordRequests() : Promise.resolve(null),
+        clinicApi.listSchedules(),
+        canDesk
+          ? visitRequestApi.listVisitRequests("pending")
+          : Promise.resolve(null),
+        clinicApi.listDoctors(),
+        queueApi.listQueues(),
+      ]);
 
       const todayStr = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Kolkata",
@@ -124,6 +146,10 @@ export const fetchDashboardOverview = createAsyncThunk<
         clinic: clinicRes.data.clinic,
         directory: dirRes ? dirRes.data : null,
         passwordRequests: pwReqRes ? pwReqRes.data.requests : [],
+        schedules: schedulesRes.data.schedules,
+        pendingVisitRequestsCount: visitReqRes
+          ? visitReqRes.data.visitRequests.length
+          : 0,
         doctors: doctorsRes.data.doctors,
         queues: queuesRes.data.queues,
         tokensByQueueId,
@@ -404,6 +430,37 @@ export const rejectStaffPasswordRequest = createAsyncThunk<
   },
 );
 
+export const cleanupStaleQueues = createAsyncThunk<
+  StaleCleanupResult,
+  void,
+  { rejectValue: ApiErrorPayload }
+>("dashboard/cleanupStaleQueues", async (_, { dispatch, rejectWithValue }) => {
+  try {
+    const res = await queueApi.cleanupStaleQueues();
+    await dispatch(fetchDashboardOverview({ force: true }));
+    return res.data;
+  } catch (error) {
+    return rejectWithValue(extractApiError(error));
+  }
+});
+
+export const saveDoctorSchedules = createAsyncThunk<
+  DoctorScheduleEntry[],
+  { doctorId: number; schedules: UpdateDoctorScheduleItem[] },
+  { rejectValue: ApiErrorPayload }
+>(
+  "dashboard/saveDoctorSchedules",
+  async ({ doctorId, schedules }, { dispatch, rejectWithValue }) => {
+    try {
+      const res = await clinicApi.updateDoctorSchedules(doctorId, schedules);
+      await dispatch(fetchDashboardOverview({ force: true }));
+      return res.data.schedules;
+    } catch (error) {
+      return rejectWithValue(extractApiError(error));
+    }
+  },
+);
+
 const dashboardSlice = createSlice({
   name: "dashboard",
   initialState,
@@ -426,6 +483,9 @@ const dashboardSlice = createSlice({
         state.clinic = action.payload.clinic;
         state.directory = action.payload.directory;
         state.passwordRequests = action.payload.passwordRequests;
+        state.schedules = action.payload.schedules;
+        state.pendingVisitRequestsCount =
+          action.payload.pendingVisitRequestsCount;
         state.doctors = action.payload.doctors;
         state.queues = action.payload.queues;
         state.tokensByQueueId = {

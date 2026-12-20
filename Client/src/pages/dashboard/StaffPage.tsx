@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  CalendarClock,
   Check,
   KeyRound,
   Pencil,
@@ -15,6 +16,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { AddStaffModal } from "@/components/dashboard/AddStaffModal";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
+import { DoctorScheduleModal } from "@/components/dashboard/DoctorScheduleModal";
 import { InitialAvatar } from "@/components/dashboard/InitialAvatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -85,6 +87,11 @@ export function StaffPage() {
     id: number;
     name: string;
     email: string;
+  } | null>(null);
+  const [scheduleDoctor, setScheduleDoctor] = useState<{
+    doctorId: number;
+    name: string;
+    specialization: string | null;
   } | null>(null);
   const [reviewTarget, setReviewTarget] = useState<{
     request: AdminPasswordRequestRecord;
@@ -483,6 +490,26 @@ export function StaffPage() {
                               <Pencil className="size-3.5" />
                               Edit
                             </Button>
+                            {member.role === "doctor" &&
+                              "doctorId" in member &&
+                              member.doctorId !== null && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() =>
+                                    setScheduleDoctor({
+                                      doctorId: member.doctorId!,
+                                      name: member.name,
+                                      specialization:
+                                        member.specialization ?? null,
+                                    })
+                                  }
+                                  disabled={isMutating}
+                                >
+                                  <CalendarClock className="size-3.5" />
+                                  Schedule
+                                </Button>
+                              )}
                             <Button
                               size="sm"
                               variant="outline"
@@ -712,6 +739,11 @@ export function StaffPage() {
         confirmLabel="Deactivate & Log Out"
         destructive
         isLoading={isMutating}
+      />
+
+      <DoctorScheduleModal
+        doctor={scheduleDoctor}
+        onClose={() => setScheduleDoctor(null)}
       />
     </DashboardShell>
   );

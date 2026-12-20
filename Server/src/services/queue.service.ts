@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
 import { db } from "../config/db.js";
 import { doctors, queues, tokens } from "../drizzle/schema.js";
 import type {
@@ -279,7 +279,111 @@ const listQueueTokens = async (actor: AuthUser, queueId: number) => {
   };
 };
 
+const closeStaleQueues = async (clinicId?: number, actor?: AuthUser) =>
+  db.transaction(async (tx) => {
+    const todayDate = todayInClinicTimezone();
+    const conditions = [
+      lt(queues.queueDate, todayDate),
+      inArray(queues.status, ["open", "paused"]),
+    ];
+    if (clinicId !== undefined) {
+      conditions.push(eq(queues.clinicId, clinicId));
+    }
+
+    const staleQueues = await tx
+      .select({
+        id: queues.id,
+        clinicId: queues.clinicId,
+      })
+      .from(queues)
+      .where(and(...conditions))
+      .for("update");
+
+    if (staleQueues.length === 0) {
+      return {
+        closedQueuesCount: 0,
+        cancelledTokensCount: 0,
+        closedQueueIds: [] as number[],
+      };
+    }
+
+    const staleQueueIds = staleQueues.map((q) => q.id);
+
+    await tx
+      .update(queues)
+      .set({ status: "closed" })
+      .where(inArray(queues.id, staleQueueIds));
+
+    const cancelledTokens = await tx
+      .update(tokens)
+      .set({ status: "cancelled" })
+      .where(
+        and(
+          inArray(tokens.queueId, staleQueueIds),
+          inArray(tokens.status, ["waiting", "called"]),
+        ),
+      )
+      .returning({ id: tokens.id, queueId: tokens.queueId });
+
+    const countsByClinic = new Map<
+      number,
+      { queueIds: number[]; cancelledTokensCount: number }
+    >();
+    const queueClinicMap = new Map(staleQueues.map((q) => [q.id, q.clinicId]));
+
+    for (const q of staleQueues) {
+      const existing = countsByClinic.get(q.clinicId) ?? {
+        queueIds: [],
+        cancelledTokensCount: 0,
+      };
+      existing.queueIds.push(q.id);
+      countsByClinic.set(q.clinicId, existing);
+    }
+
+    for (const tok of cancelledTokens) {
+      const cId = queueClinicMap.get(tok.queueId);
+      if (cId !== undefined) {
+        const entry = countsByClinic.get(cId);
+        if (entry) {
+          entry.cancelledTokensCount += 1;
+        }
+      }
+    }
+
+    for (const [targetClinicId, stats] of countsByClinic.entries()) {
+      await recordAuditLog(tx, {
+        clinicId: targetClinicId,
+        actorUserId: actor?.userId ?? null,
+        actorName: actor ? undefined : "System Auto-Cleanup",
+        actorRole: actor?.role ?? null,
+        category: "queue",
+        action: "queue.stale_cleanup",
+        summary: `Closed ${stats.queueIds.length} stale previous-day ${stats.queueIds.length === 1 ? "queue" : "queues"} (${stats.cancelledTokensCount} leftover tokens cancelled)`,
+        entityType: "queue",
+        entityId: stats.queueIds.join(","),
+        metadata: {
+          closedQueuesCount: stats.queueIds.length,
+          cancelledTokensCount: stats.cancelledTokensCount,
+          automated: !actor,
+        },
+      });
+    }
+
+    return {
+      closedQueuesCount: staleQueues.length,
+      cancelledTokensCount: cancelledTokens.length,
+      closedQueueIds: staleQueueIds,
+    };
+  });
+
+const cleanupClinicStaleQueues = (actor: AuthUser) =>
+  closeStaleQueues(actor.clinicId, actor);
+
+const cleanupAllStaleQueues = () => closeStaleQueues();
+
 export {
+  cleanupAllStaleQueues,
+  cleanupClinicStaleQueues,
   createQueue,
   createQueueToken,
   listQueues,

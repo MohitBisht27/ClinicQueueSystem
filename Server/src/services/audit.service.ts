@@ -2,11 +2,13 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "../config/db.js";
 import { auditLogs, users } from "../drizzle/schema.js";
 import type {
+  AuditCategory,
   AuditLogsPageResult,
   ListAuditLogsQuery,
   RecordAuditLogInput,
   UserRole,
 } from "../types/index.js";
+import { buildCsvDocument } from "../utils/csv.js";
 
 type AuditDbExecutor = Pick<typeof db, "select" | "insert">;
 
@@ -91,4 +93,60 @@ const listAuditLogs = async (
   };
 };
 
-export { listAuditLogs, recordAuditLog };
+const exportAuditLogsCsv = async (
+  clinicId: number,
+  category?: AuditCategory,
+): Promise<{ filename: string; csv: string }> => {
+  const conditions = [eq(auditLogs.clinicId, clinicId)];
+  if (category) {
+    conditions.push(eq(auditLogs.category, category));
+  }
+
+  const rows = await db
+    .select()
+    .from(auditLogs)
+    .where(and(...conditions))
+    .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
+    .limit(1000);
+
+  const istFormatter = new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Kolkata",
+  });
+
+  const csvRows = [
+    [
+      "Event ID",
+      "Timestamp (IST)",
+      "ISO Timestamp",
+      "Actor Name",
+      "Actor Role",
+      "Category",
+      "Action",
+      "Entity Type",
+      "Entity ID",
+      "Summary",
+    ],
+    ...rows.map((entry) => [
+      entry.id,
+      istFormatter.format(entry.createdAt),
+      entry.createdAt.toISOString(),
+      entry.actorName,
+      entry.actorRole ?? "system",
+      entry.category,
+      entry.action,
+      entry.entityType,
+      entry.entityId,
+      entry.summary,
+    ]),
+  ];
+
+  const suffix = category ?? "all";
+  return {
+    filename: `clinic-audit-logs-${suffix}.csv`,
+    csv: buildCsvDocument(csvRows),
+  };
+};
+
+export { exportAuditLogsCsv, listAuditLogs, recordAuditLog };

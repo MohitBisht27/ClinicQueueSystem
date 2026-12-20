@@ -33,6 +33,13 @@ export const auditCategoryEnum = pgEnum("audit_category", [
   "password",
   "queue",
   "token",
+  "schedule",
+  "visit_request",
+]);
+export const visitRequestStatusEnum = pgEnum("visit_request_status", [
+  "pending",
+  "assigned",
+  "cancelled",
 ]);
 export const queueStatusEnum = pgEnum("queue_status", [
   "open",
@@ -54,6 +61,7 @@ export const tokenSourceEnum = pgEnum("token_source", [
 
 export const clinics = pgTable("clinics", {
   id: serial().primaryKey(),
+  publicId: uuid().notNull().defaultRandom().unique(),
   name: text().notNull(),
   address: text().notNull(),
   phone: text().notNull(),
@@ -232,6 +240,67 @@ export const auditLogs = pgTable(
     index("audit_logs_clinic_category_idx").on(
       table.clinicId,
       table.category,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const doctorSchedules = pgTable(
+  "doctor_schedules",
+  {
+    id: serial().primaryKey(),
+    clinicId: integer()
+      .notNull()
+      .references(() => clinics.id),
+    doctorId: integer()
+      .notNull()
+      .references(() => doctors.id),
+    dayOfWeek: integer().notNull(),
+    startTime: text().notNull(),
+    endTime: text().notNull(),
+    isActive: boolean().notNull().default(true),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique("doctor_schedules_doctor_day_unique").on(
+      table.doctorId,
+      table.dayOfWeek,
+    ),
+    check(
+      "doctor_schedules_day_check",
+      sql`${table.dayOfWeek} >= 0 and ${table.dayOfWeek} <= 6`,
+    ),
+    index("doctor_schedules_clinic_idx").on(table.clinicId),
+  ],
+);
+
+export const visitRequests = pgTable(
+  "visit_requests",
+  {
+    id: serial().primaryKey(),
+    publicId: uuid().notNull().defaultRandom().unique(),
+    clinicId: integer()
+      .notNull()
+      .references(() => clinics.id),
+    patientName: text().notNull(),
+    patientPhone: text().notNull(),
+    patientEmail: text(),
+    reason: text().notNull(),
+    preferredDoctorId: integer().references(() => doctors.id),
+    status: visitRequestStatusEnum().notNull().default("pending"),
+    assignedDoctorId: integer().references(() => doctors.id),
+    assignedQueueId: integer().references(() => queues.id),
+    assignedTokenPublicId: uuid(),
+    assignedTokenNumber: integer(),
+    assignedByUserId: integer().references(() => users.id),
+    assignedAt: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("visit_requests_clinic_status_idx").on(
+      table.clinicId,
+      table.status,
       table.createdAt,
     ),
   ],

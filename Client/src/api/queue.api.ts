@@ -9,6 +9,7 @@ import type {
   QueueStatus,
   QueueTokenRecord,
   QueueTokensDetail,
+  StaleCleanupResult,
 } from "@/types/dashboard.types";
 
 type TokenAction =
@@ -110,4 +111,11 @@ export const queueApi = {
 
   notifyToken: (queueId: number, tokenPublicId: string) =>
     mutateToken(queueId, tokenPublicId, "notified"),
+
+  async cleanupStaleQueues(): Promise<ApiSuccessResponse<StaleCleanupResult>> {
+    const { data } = await apiClient.post<
+      ApiSuccessResponse<StaleCleanupResult>
+    >("/queues/cleanup-stale");
+    return data;
+  },
 };

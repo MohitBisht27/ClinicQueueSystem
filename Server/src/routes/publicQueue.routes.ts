@@ -6,6 +6,11 @@ import {
   joinPublicQueueController,
 } from "../controllers/publicQueue.controller.js";
 import {
+  createPublicVisitRequestController,
+  getPublicClinicCheckInController,
+  getPublicVisitRequestStatusController,
+} from "../controllers/visitRequest.controller.js";
+import {
   publicQueueJoinRateLimiter,
   publicTokenStatusRateLimiter,
 } from "../middleware/rateLimit.middleware.js";
@@ -17,6 +22,7 @@ import {
   joinQueueSchema,
   publicIdParamsSchema,
 } from "../validators/queue.validator.js";
+import { createPublicVisitRequestSchema } from "../validators/visitRequest.validator.js";
 
 const router = Router();
 
@@ -44,6 +50,25 @@ router.get(
   publicTokenStatusRateLimiter,
   validateParams(publicIdParamsSchema),
   getPublicTokenController,
+);
+router.get(
+  "/clinics/:publicId",
+  publicTokenStatusRateLimiter,
+  validateParams(publicIdParamsSchema),
+  getPublicClinicCheckInController,
+);
+router.post(
+  "/clinics/:publicId/visit-requests",
+  publicQueueJoinRateLimiter,
+  validateParams(publicIdParamsSchema),
+  validateBody(createPublicVisitRequestSchema),
+  createPublicVisitRequestController,
+);
+router.get(
+  "/visit-requests/:publicId",
+  publicTokenStatusRateLimiter,
+  validateParams(publicIdParamsSchema),
+  getPublicVisitRequestStatusController,
 );
 
 export default router;
