@@ -1,8 +1,8 @@
-# Q92 — Clinic Queue Management System
+# Base92 — Clinic Queue Management System
 
 A full-stack, multi-tenant clinic queue and consultation workflow platform built with **Express 5**, **TypeScript**, **PostgreSQL (Drizzle ORM)**, **React 19**, **Redux Toolkit**, and **Tailwind CSS v4**.
 
-Q92 enables clinics to onboard doctors and receptionists, manage daily consultation queues, support patient QR walk-ins and shared reception triage, broadcast live waiting-room TV displays, enforce strict role-based security, and monitor clinic throughput with privacy-safe analytics and audit logs.
+Base92 enables clinics to onboard doctors and receptionists, manage daily consultation queues, support patient QR walk-ins and shared reception triage, broadcast live waiting-room TV displays, enforce strict role-based security, and monitor clinic throughput with privacy-safe analytics and audit logs.
 
 ---
 

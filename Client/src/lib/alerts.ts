@@ -1,5 +1,5 @@
-const SOUND_PREF_KEY = "q92_sound_alerts";
-const BROWSER_PREF_KEY = "q92_browser_alerts";
+const SOUND_PREF_KEY = "base92_sound_alerts";
+const BROWSER_PREF_KEY = "base92_browser_alerts";
 
 export const getSoundAlertsEnabled = (defaultValue = true): boolean => {
   try {

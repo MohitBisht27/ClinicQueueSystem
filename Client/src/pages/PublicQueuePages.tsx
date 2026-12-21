@@ -107,8 +107,8 @@ export function PublicQueueJoinPage() {
     <main className="min-h-screen bg-[#f4f8f6] px-4 py-8 flex items-center justify-center">
       <div className="w-full max-w-md space-y-4">
         <div className="flex items-center justify-center gap-2.5">
-          <img src={clinicCrossUrl} alt="Q92" className="h-8 w-8" />
-          <span className="text-lg font-bold text-[#1e3f35]">Q92</span>
+          <img src={clinicCrossUrl} alt="Base92" className="h-8 w-8" />
+          <span className="text-lg font-bold text-[#1e3f35]">Base92</span>
         </div>
 
         {loading ? (
@@ -389,9 +389,9 @@ export function PublicTokenTrackerPage() {
       setBrowserAlertsState(true);
       setShowBlockedHelp(false);
       showBrowserNotification(
-        "Q92 Turn Alerts Enabled",
+        "Base92 Turn Alerts Enabled",
         "You will get a notification here as soon as your turn is ready.",
-        "q92-alerts-enabled",
+        "base92-alerts-enabled",
       );
       toast.success("Pop-up alerts enabled for your turn");
     } else if (permission === "unsupported") {
@@ -447,9 +447,9 @@ export function PublicTokenTrackerPage() {
     <main className="min-h-screen bg-[#f4f8f6] px-4 py-8 flex items-center justify-center">
       <div className="w-full max-w-md space-y-4">
         <div className="flex items-center justify-center gap-2.5">
-          <img src={clinicCrossUrl} alt="Q92" className="h-8 w-8" />
+          <img src={clinicCrossUrl} alt="Base92" className="h-8 w-8" />
           <span className="text-lg font-bold text-[#1e3f35]">
-            Q92 · Live Token Status
+            Base92 · Live Token Status
           </span>
         </div>
 

@@ -1,6 +1,6 @@
-# Architectural Decisions & Engineering Journey (`Q92` Clinic Queue System)
+# Architectural Decisions & Engineering Journey (`Base92` Clinic Queue System)
 
-This document captures the concrete product, security, architecture, and deployment decisions made while building **Q92 Clinic Queue System**, along with what was implemented at each stage.
+This document captures the concrete product, security, architecture, and deployment decisions made while building **Base92 Clinic Queue System**, along with what was implemented at each stage.
 
 ---
 
@@ -16,7 +16,7 @@ This document captures the concrete product, security, architecture, and deploym
 3. **CI/CD & Containerization**:
    - Added multi-stage [Dockerfile](Server/Dockerfile), [docker-compose.yml](docker-compose.yml), [render.yaml](render.yaml), [netlify.toml](netlify.toml), and GitHub Actions CI/CD ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 4. **React + Tailwind + Redux Frontend (`Client/`)**:
-   - Built the clinic portal (`Q92`) with React 19, TypeScript, Vite, Tailwind CSS v4, Redux Toolkit, React Hook Form + Zod, Lucide icons, `qrcode.react`, and Sonner.
+   - Built the clinic portal (`Base92`) with React 19, TypeScript, Vite, Tailwind CSS v4, Redux Toolkit, React Hook Form + Zod, Lucide icons, `qrcode.react`, and Sonner.
    - Implemented role-tailored views for Clinic Admins, Receptionists, Doctors, and public patient QR check-in (`/q/:publicId`) + live tracking (`/t/:publicId`).
 5. **Strict Option-1 RBAC Enforcement**:
    - Refined role separation across both backend routes and frontend dashboards (`OverviewPage`, `QueuesPage`, `LiveMonitorPage`):

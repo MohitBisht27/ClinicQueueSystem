@@ -158,7 +158,7 @@ export function PublicDisplayPage() {
           <div className="flex items-center gap-3.5">
             <img
               src={clinicCrossUrl}
-              alt="Q92"
+              alt="Base92"
               className="h-10 w-10 rounded-xl bg-white p-1.5"
             />
             <div>

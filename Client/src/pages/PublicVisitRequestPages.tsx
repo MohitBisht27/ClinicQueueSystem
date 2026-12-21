@@ -97,9 +97,9 @@ export function PublicClinicVisitRequestPage() {
     <main className="flex min-h-screen items-center justify-center bg-[#f4f8f6] px-4 py-8">
       <div className="w-full max-w-md space-y-4">
         <div className="flex items-center justify-center gap-2.5">
-          <img src={clinicCrossUrl} alt="Q92" className="h-8 w-8" />
+          <img src={clinicCrossUrl} alt="Base92" className="h-8 w-8" />
           <span className="text-lg font-bold text-[#1e3f35]">
-            Q92 · Clinic Check-In
+            Base92 · Clinic Check-In
           </span>
         </div>
 
@@ -303,9 +303,9 @@ export function PublicVisitRequestStatusPage() {
     <main className="flex min-h-screen items-center justify-center bg-[#f4f8f6] px-4 py-8">
       <div className="w-full max-w-md space-y-4">
         <div className="flex items-center justify-center gap-2.5">
-          <img src={clinicCrossUrl} alt="Q92" className="h-8 w-8" />
+          <img src={clinicCrossUrl} alt="Base92" className="h-8 w-8" />
           <span className="text-lg font-bold text-[#1e3f35]">
-            Q92 · Reception Triage Status
+            Base92 · Reception Triage Status
           </span>
         </div>
 

@@ -67,6 +67,11 @@ const envSchema = z.object({
     .trim()
     .optional()
     .transform((value) => (value ? value : undefined)),
+  BREVO_API_KEY: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value ? value : undefined)),
 }).refine(
   (data) =>
     data.COOKIE_SAME_SITE !== "none" || data.NODE_ENV === "production",
