@@ -38,19 +38,24 @@ import { fetchCurrentUser } from "@/store/slices/authSlice";
 
 function AppRoutes() {
   const dispatch = useAppDispatch();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const isBootstrapping = useAppSelector((state) => state.auth.isBootstrapping);
+  const normalizedPathname = pathname.replace(/\/{2,}/g, "/");
 
   useEffect(() => {
     const isPublicPatientRoute =
-      pathname.startsWith("/q/") ||
-      pathname.startsWith("/t/") ||
-      pathname.startsWith("/v/") ||
-      pathname.startsWith("/display/");
+      normalizedPathname.startsWith("/q/") ||
+      normalizedPathname.startsWith("/t/") ||
+      normalizedPathname.startsWith("/v/") ||
+      normalizedPathname.startsWith("/display/");
     if (isBootstrapping && !isPublicPatientRoute) {
       void dispatch(fetchCurrentUser());
     }
-  }, [dispatch, isBootstrapping, pathname]);
+  }, [dispatch, isBootstrapping, normalizedPathname]);
+
+  if (normalizedPathname !== pathname) {
+    return <Navigate to={`${normalizedPathname}${search}`} replace />;
+  }
 
   return (
     <Routes>

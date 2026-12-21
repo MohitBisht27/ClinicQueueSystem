@@ -52,7 +52,8 @@ const envSchema = z.object({
         !url.search &&
         !url.hash
       );
-    }, "must be an HTTP(S) origin without a path"),
+    }, "must be an HTTP(S) origin without a path")
+    .transform((value) => new URL(value).origin),
   DB_SSL: z.enum(["true", "false"]).optional(),
   COOKIE_SAME_SITE: z.enum(["lax", "strict", "none"]).default("lax"),
   RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().min(5).max(60).default(15),
