@@ -19,11 +19,22 @@ export const setSoundAlertsEnabled = (enabled: boolean): void => {
   }
 };
 
+export type NotificationPermissionState =
+  | "granted"
+  | "denied"
+  | "default"
+  | "unsupported";
+
+export const getNotificationPermissionState =
+  (): NotificationPermissionState => {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      return "unsupported";
+    }
+    return Notification.permission;
+  };
+
 export const getBrowserAlertsEnabled = (): boolean => {
-  if (typeof window === "undefined" || !("Notification" in window)) {
-    return false;
-  }
-  if (Notification.permission !== "granted") {
+  if (getNotificationPermissionState() !== "granted") {
     return false;
   }
   try {
@@ -41,23 +52,20 @@ export const setBrowserAlertsEnabled = (enabled: boolean): void => {
   }
 };
 
-export const requestBrowserNotificationPermission = async (): Promise<
-  "granted" | "denied" | "default" | "unsupported"
-> => {
-  if (typeof window === "undefined" || !("Notification" in window)) {
-    return "unsupported";
-  }
-  if (Notification.permission === "granted") {
-    setBrowserAlertsEnabled(true);
-    return "granted";
-  }
-  if (Notification.permission === "denied") {
-    return "denied";
-  }
-  const result = await Notification.requestPermission();
-  setBrowserAlertsEnabled(result === "granted");
-  return result;
-};
+export const requestBrowserNotificationPermission =
+  async (): Promise<NotificationPermissionState> => {
+    const current = getNotificationPermissionState();
+    if (current === "unsupported" || current === "denied") {
+      return current;
+    }
+    if (current === "granted") {
+      setBrowserAlertsEnabled(true);
+      return "granted";
+    }
+    const result = await Notification.requestPermission();
+    setBrowserAlertsEnabled(result === "granted");
+    return result;
+  };
 
 export const showBrowserNotification = (
   title: string,

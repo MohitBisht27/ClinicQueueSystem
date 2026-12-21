@@ -35,12 +35,14 @@ import { NotificationBanner } from "@/components/ui/NotificationBanner";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   getBrowserAlertsEnabled,
+  getNotificationPermissionState,
   getSoundAlertsEnabled,
   playTurnChime,
   requestBrowserNotificationPermission,
   setBrowserAlertsEnabled,
   setSoundAlertsEnabled,
   showBrowserNotification,
+  type NotificationPermissionState,
 } from "@/lib/alerts";
 import { formatTime } from "@/lib/formatters";
 import {
@@ -274,8 +276,13 @@ export function PublicTokenTrackerPage() {
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
     getSoundAlertsEnabled(true),
   );
+  const [permissionState, setPermissionState] =
+    useState<NotificationPermissionState>(() => getNotificationPermissionState());
   const [browserAlertsEnabled, setBrowserAlertsState] = useState<boolean>(() =>
     getBrowserAlertsEnabled(),
+  );
+  const [showBlockedHelp, setShowBlockedHelp] = useState<boolean>(
+    () => getNotificationPermissionState() === "denied",
   );
 
   const prevSnapshotRef = useRef<{
@@ -372,21 +379,52 @@ export function PublicTokenTrackerPage() {
     if (browserAlertsEnabled) {
       setBrowserAlertsState(false);
       setBrowserAlertsEnabled(false);
-      toast.success("Browser alerts disabled");
+      toast.success("Pop-up alerts disabled");
       return;
     }
 
     const permission = await requestBrowserNotificationPermission();
+    setPermissionState(permission);
     if (permission === "granted") {
       setBrowserAlertsState(true);
-      toast.success("Browser alerts enabled for your turn");
+      setShowBlockedHelp(false);
+      showBrowserNotification(
+        "Q92 Turn Alerts Enabled",
+        "You will get a notification here as soon as your turn is ready.",
+        "q92-alerts-enabled",
+      );
+      toast.success("Pop-up alerts enabled for your turn");
     } else if (permission === "unsupported") {
-      toast.error("Browser notifications are not supported on this device");
+      setBrowserAlertsState(false);
+      toast.info(
+        "Pop-up alerts aren't supported on this browser — keep Sound On for turn chimes.",
+      );
     } else {
       setBrowserAlertsState(false);
-      toast.error("Please allow browser notifications to receive turn alerts");
+      setShowBlockedHelp(true);
+      toast.error(
+        "Browser notifications are blocked — see the steps below the button to allow them.",
+      );
     }
   };
+
+  useEffect(() => {
+    const syncPermission = () => {
+      const latest = getNotificationPermissionState();
+      setPermissionState(latest);
+      if (latest === "granted") {
+        setShowBlockedHelp(false);
+        setBrowserAlertsState(getBrowserAlertsEnabled());
+      } else {
+        setBrowserAlertsState(false);
+        if (latest === "denied") {
+          setShowBlockedHelp(true);
+        }
+      }
+    };
+    window.addEventListener("focus", syncPermission);
+    return () => window.removeEventListener("focus", syncPermission);
+  }, []);
 
   useEffect(() => {
     void fetchToken();
@@ -494,35 +532,74 @@ export function PublicTokenTrackerPage() {
 
                 <CardContent className="space-y-4">
                   {!isTerminal && (
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                      <Button
-                        type="button"
-                        variant={soundEnabled ? "secondary" : "outline"}
-                        size="sm"
-                        onClick={toggleSoundAlerts}
-                      >
-                        {soundEnabled ? (
-                          <Volume2 className="size-3.5 text-[#1f5e48]" />
-                        ) : (
-                          <VolumeX className="size-3.5" />
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <Button
+                          type="button"
+                          variant={soundEnabled ? "secondary" : "outline"}
+                          size="sm"
+                          onClick={toggleSoundAlerts}
+                        >
+                          {soundEnabled ? (
+                            <Volume2 className="size-3.5 text-[#1f5e48]" />
+                          ) : (
+                            <VolumeX className="size-3.5" />
+                          )}
+                          {soundEnabled ? "Sound On" : "Sound Off"}
+                        </Button>
+                        {permissionState !== "unsupported" && (
+                          <Button
+                            type="button"
+                            variant={browserAlertsEnabled ? "secondary" : "outline"}
+                            size="sm"
+                            onClick={() => void toggleBrowserAlerts()}
+                          >
+                            {browserAlertsEnabled ? (
+                              <Bell className="size-3.5 text-[#1f5e48]" />
+                            ) : (
+                              <BellOff className="size-3.5" />
+                            )}
+                            {browserAlertsEnabled
+                              ? "Pop-up Alerts On"
+                              : permissionState === "denied"
+                                ? "Pop-up Alerts Blocked"
+                                : "Turn On Pop-up Alerts"}
+                          </Button>
                         )}
-                        {soundEnabled ? "Sound On" : "Sound Off"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant={browserAlertsEnabled ? "secondary" : "outline"}
-                        size="sm"
-                        onClick={() => void toggleBrowserAlerts()}
-                      >
-                        {browserAlertsEnabled ? (
-                          <Bell className="size-3.5 text-[#1f5e48]" />
-                        ) : (
-                          <BellOff className="size-3.5" />
-                        )}
-                        {browserAlertsEnabled
-                          ? "Browser Alerts On"
-                          : "Enable Browser Alerts"}
-                      </Button>
+                      </div>
+
+                      {!browserAlertsEnabled && permissionState === "default" && (
+                        <p className="text-xs text-muted-foreground">
+                          Tap <span className="font-medium text-[#1e3f35]">Turn On Pop-up Alerts</span> and choose{" "}
+                          <span className="font-medium text-[#1e3f35]">Allow</span> when your browser asks.
+                        </p>
+                      )}
+
+                      {permissionState === "unsupported" && (
+                        <p className="text-xs text-muted-foreground">
+                          Pop-up alerts aren&apos;t supported in this mobile browser — keep{" "}
+                          <span className="font-medium text-[#1e3f35]">Sound On</span> or check your email for your turn.
+                        </p>
+                      )}
+
+                      {showBlockedHelp && permissionState === "denied" && (
+                        <div className="rounded-xl border border-[#f3d49b] bg-[#fef9ee] px-3.5 py-2.5 text-left text-xs text-[#7a4b0b] space-y-1">
+                          <p className="font-semibold">
+                            Browser notifications are currently blocked
+                          </p>
+                          <p>
+                            <span className="font-medium">Desktop (Chrome / Edge):</span>{" "}
+                            Click the lock/settings icon to the left of the website address → set{" "}
+                            <span className="font-medium">Notifications</span> to{" "}
+                            <span className="font-medium">Allow</span> → reload this page.
+                          </p>
+                          <p>
+                            <span className="font-medium">Mobile (Android Chrome):</span>{" "}
+                            Tap the lock/tune icon in the address bar →{" "}
+                            <span className="font-medium">Permissions → Notifications → Allow</span>.
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )}
 
