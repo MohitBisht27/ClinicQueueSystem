@@ -60,6 +60,12 @@ export const fetchCurrentUser = createAsyncThunk<
 >("auth/me", async (_, { rejectWithValue }) => {
   try {
     const response = await authApi.me();
+    if (!response?.data?.user || !response?.data?.token) {
+      return rejectWithValue({
+        message: "Invalid session response from server",
+        errors: [],
+      });
+    }
     return response.data;
   } catch (error) {
     return rejectWithValue(extractApiError(error));
@@ -150,8 +156,8 @@ const authSlice = createSlice({
         state.isBootstrapping = true;
       })
       .addCase(fetchCurrentUser.fulfilled, (state, action) => {
-        state.user = action.payload.user;
-        state.token = action.payload.token;
+        state.user = action.payload?.user ?? null;
+        state.token = action.payload?.token ?? null;
         state.isBootstrapping = false;
         state.error = null;
       })
